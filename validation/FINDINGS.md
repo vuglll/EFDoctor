@@ -491,3 +491,10 @@ The origin proof now follows a helper method in the same compilation that only c
 - **Why none:** Kavita has 25 queries through those helpers whose chain also contains a candidate operator. The ones in `Kavita.Database` filter by list membership (`ids.Contains(x.Id)`), which isn't a finding. Most of the rest are in `Kavita.Services`, while the helpers are declared in `Kavita.Database`. A helper in another project isn't followed, because its body isn't in the compilation.
 - **Follow-up:** following a helper in a referenced project would need its source. The CLI could pass that the way it passes model snapshots.
 
+## EFD037 through operators (`improve-efd037-result-operators`)
+
+EFD037 now follows the result local through `Where`, orderings, `Skip`, and `Take`, and through the element `First`, `Single`, or `Last` returns. The corpus was run before and after, and the reports were compared finding by finding.
+
+- **22 new findings, all `acceptable`, none removed.** All are in Smartstore's installation seed data, `InvariantSeedData.Variants.cs`. It loads every value of a product attribute, then reads only the `Id` of the one that `First(…)` picks. The shape is right, but the code runs once at installation, like the six seed-data findings EFD037 already had.
+- No other project changed. Their results pass through these operators into something outside the supported reads, such as a returned list or a mapper.
+

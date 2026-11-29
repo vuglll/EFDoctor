@@ -302,6 +302,20 @@ public sealed class EntityOverFetchAnalyzer : DiagnosticAnalyzer
                 return false;
             }
 
+            // `Where`, an ordering, or paging keeps the elements; its result must be used in a
+            // supported way too, and its lambda may read only counted properties.
+            if (ChainOperators.Contains(method.Name))
+            {
+                return LambdaReadsOnlyCountedProperties(invocation) && IsSupportedUse(invocation);
+            }
+
+            // `First(…)` and its siblings return one element, which may be read only for counted
+            // properties: directly, or through a local it initializes.
+            if (ElementOperators.Contains(method.Name))
+            {
+                return LambdaReadsOnlyCountedProperties(invocation) && IsCountedElement(invocation);
+            }
+
             if (invocation.Arguments.Length == 1)
             {
                 return method.Name is "Any" or "Count";
@@ -318,6 +332,48 @@ public sealed class EntityOverFetchAnalyzer : DiagnosticAnalyzer
                 && EfQueryOperationAnalysis.TryGetLambda(argument.Value, out var lambda)
                 && lambda.Symbol.Parameters.Length == 1
                 && AllReferences(lambda.Body, lambda.Symbol.Parameters[0]).All(IsCountedRead);
+        }
+
+        private static readonly ImmutableHashSet<string> ChainOperators = ImmutableHashSet.Create(
+            StringComparer.Ordinal, "Where", "OrderBy", "OrderByDescending", "ThenBy", "ThenByDescending", "Skip", "Take");
+
+        private static readonly ImmutableHashSet<string> ElementOperators = ImmutableHashSet.Create(
+            StringComparer.Ordinal, "First", "FirstOrDefault", "Single", "SingleOrDefault", "Last", "LastOrDefault");
+
+        // Every lambda argument reads only counted properties of its element; other arguments,
+        // such as a `Take` count, don't touch the elements.
+        private bool LambdaReadsOnlyCountedProperties(IInvocationOperation invocation)
+        {
+            foreach (var argument in invocation.Arguments.Where(static argument => argument.Parameter?.Ordinal > 0))
+            {
+                if (EfQueryOperationAnalysis.TryGetLambda(argument.Value, out var lambda))
+                {
+                    if (lambda.Symbol.Parameters.Length != 1
+                        || !AllReferences(lambda.Body, lambda.Symbol.Parameters[0]).All(IsCountedRead))
+                    {
+                        return false;
+                    }
+                }
+                else if (argument.Value.Type is INamedTypeSymbol { TypeKind: TypeKind.Delegate })
+                {
+                    // A method group or delegate variable may read anything.
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private bool IsCountedElement(IInvocationOperation element)
+        {
+            var current = SkipWrappers(element);
+            if (current.Parent is IVariableInitializerOperation { Parent: IVariableDeclaratorOperation declarator })
+            {
+                var references = AllReferences(_root, declarator.Symbol).ToList();
+                return references.Count > 0 && references.All(IsCountedRead);
+            }
+
+            return IsCountedRead(element);
         }
 
         private static IEnumerable<IOperation> AllReferences(IOperation scope, ISymbol element) =>
