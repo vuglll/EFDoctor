@@ -53,6 +53,7 @@ public sealed class UnindexedPredicateColumnAnalyzerTests
     public static IEnumerable<object[]> ChainCases()
     {
         yield return Negative("static object Run(ShopContext db, int tenant, string email) => db.Orders.Where(o => o.TenantId == tenant).Where(o => o.Email == email).ToList();");
+        yield return Negative("static object Run(ShopContext db, int tenant, string email) => db.Orders.Where(o => o.TenantId.Equals(tenant) && o.Email == email).ToList();");
         yield return Negative("static object Run(ShopContext db, int tenant, string email) => db.Orders.Where(o => o.Email == email).Where(o => o.TenantId == tenant).ToList();");
         yield return Negative("static Task<bool> Run(ShopContext db, int id, DateTime since) => db.Orders.Where(o => o.Id == id).AnyAsync(o => o.CreatedUtc >= since);");
         yield return Negative("static object? Run(ShopContext db, string number, string email) => db.Orders.Where(o => o.Email == email).FirstOrDefault(o => o.Number == number);");
