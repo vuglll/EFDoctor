@@ -4,6 +4,10 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 
 ## Unreleased
 
+### Fixed
+
+- EFD036 treats `column.Equals(value)` as an equality filter, as it treats `column == value`. A query that filtered on an indexed column through `Equals` was reported as unindexed. On the validation corpus this removes 12 false positives in Jellyfin and Bitwarden.
+
 ### Changed
 
 - EFD037 follows the result local through `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip`, and `Take`, and through the element `First`, `Single`, or `Last` (or their `…OrDefault` forms) returns, so `orders.Where(o => o.Total > 10).Select(o => o.Id)` and `orders.First(o => o.Id == id).Total` count as reads of only those columns.
