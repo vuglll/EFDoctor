@@ -239,6 +239,11 @@ public sealed class PackagedAnalyzerTests
         startInfo.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         startInfo.Environment["DOTNET_SKIP_FIRST_TIME_EXPERIENCE"] = "1";
         startInfo.Environment["DOTNET_NOLOGO"] = "1";
+
+        // Reused MSBuild nodes outlive `dotnet pack` and `dotnet build` and inherit their output
+        // pipes, so reading the output to the end would wait for their idle timeout.
+        startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
+        startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start 'dotnet'.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();
         var standardError = process.StandardError.ReadToEndAsync();
