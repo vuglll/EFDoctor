@@ -112,7 +112,9 @@ public sealed class SaveChangesInLoopAnalyzer : DiagnosticAnalyzer
     {
         for (var current = invocation.Parent; current is not null; current = current.Parent)
         {
-            if (IsSupportedLoop(current) && !IteratesOptionalValue(current, model, cancellationToken))
+            if (IsSupportedLoop(current)
+                && !IteratesOptionalValue(current, model, cancellationToken)
+                && !IsRetryLoop(current, invocation, model, cancellationToken))
             {
                 return current;
             }
@@ -135,6 +137,195 @@ public sealed class SaveChangesInLoopAnalyzer : DiagnosticAnalyzer
         && OptionTypeNames.Contains(type.Name);
 
     private static readonly ImmutableHashSet<string> OptionTypeNames = ImmutableHashSet.Create("Option", "Maybe", "Optional");
+
+    // A loop that only retries the same save: the save is guarded by a try/catch, the loop ends
+    // once it succeeds, and an attempt counter compared with a constant bounds it. It saves the
+    // same unit of work again only after a failure, so the search goes on to an enclosing loop.
+    private static bool IsRetryLoop(SyntaxNode loop, SyntaxNode save, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (loop is not (WhileStatementSyntax or DoStatementSyntax or ForStatementSyntax)
+            || GetGuardingTry(save, loop) is not { } guard)
+        {
+            return false;
+        }
+
+        var condition = loop switch
+        {
+            WhileStatementSyntax @while => @while.Condition,
+            DoStatementSyntax @do => @do.Condition,
+            ForStatementSyntax @for => @for.Condition,
+            _ => null,
+        };
+
+        return EndsOnSuccess(guard, save, condition, model, cancellationToken)
+            && IsBoundedByConstant(loop, guard, condition, model, cancellationToken);
+    }
+
+    // The nearest try statement whose try block contains the save, when it has a catch clause and
+    // sits directly in this loop, with no other loop in between.
+    private static TryStatementSyntax? GetGuardingTry(SyntaxNode save, SyntaxNode loop)
+    {
+        for (var current = save; current.Parent is { } parent && parent != loop; current = parent)
+        {
+            if (IsSupportedLoop(parent))
+            {
+                return null;
+            }
+
+            if (parent is TryStatementSyntax @try && @try.Block == current)
+            {
+                return @try.Catches.Count > 0 ? @try : null;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool EndsOnSuccess(
+        TryStatementSyntax guard,
+        SyntaxNode save,
+        ExpressionSyntax? condition,
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        var statements = guard.Block.Statements;
+        var index = IndexOfStatementContaining(statements, save);
+        if (index < 0)
+        {
+            return false;
+        }
+
+        if (statements[index] is ReturnStatementSyntax)
+        {
+            return true;
+        }
+
+        for (var next = index + 1; next < statements.Count; next++)
+        {
+            switch (statements[next])
+            {
+                case BreakStatementSyntax:
+                case ReturnStatementSyntax:
+                    return true;
+                case ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax assignment }
+                    when assignment.IsKind(SyntaxKind.SimpleAssignmentExpression)
+                        && assignment.Right.IsKind(SyntaxKind.TrueLiteralExpression)
+                        && model.GetSymbolInfo(assignment.Left, cancellationToken).Symbol is ILocalSymbol { Type.SpecialType: SpecialType.System_Boolean } flag
+                        && condition is not null
+                        && ConditionRequiresFalse(condition, flag, model, cancellationToken):
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static int IndexOfStatementContaining(SyntaxList<StatementSyntax> statements, SyntaxNode node)
+    {
+        for (var index = 0; index < statements.Count; index++)
+        {
+            if (statements[index].Span.Contains(node.Span))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    // `!flag` or `flag == false` as the condition or one of its top-level `&&` terms.
+    private static bool ConditionRequiresFalse(ExpressionSyntax condition, ILocalSymbol flag, SemanticModel model, CancellationToken cancellationToken)
+    {
+        while (condition is ParenthesizedExpressionSyntax parenthesized)
+        {
+            condition = parenthesized.Expression;
+        }
+
+        return condition switch
+        {
+            BinaryExpressionSyntax conjunction when conjunction.IsKind(SyntaxKind.LogicalAndExpression) =>
+                ConditionRequiresFalse(conjunction.Left, flag, model, cancellationToken)
+                || ConditionRequiresFalse(conjunction.Right, flag, model, cancellationToken),
+            PrefixUnaryExpressionSyntax negation when negation.IsKind(SyntaxKind.LogicalNotExpression) =>
+                IsLocal(negation.Operand, flag, model, cancellationToken),
+            BinaryExpressionSyntax equals when equals.IsKind(SyntaxKind.EqualsExpression) =>
+                (IsLocal(equals.Left, flag, model, cancellationToken) && equals.Right.IsKind(SyntaxKind.FalseLiteralExpression))
+                || (IsLocal(equals.Right, flag, model, cancellationToken) && equals.Left.IsKind(SyntaxKind.FalseLiteralExpression)),
+            _ => false,
+        };
+    }
+
+    private static bool IsLocal(ExpressionSyntax expression, ILocalSymbol local, SemanticModel model, CancellationToken cancellationToken) =>
+        SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(expression, cancellationToken).Symbol, local);
+
+    // An attempt counter, a local incremented in the loop, compared with a constant integer in
+    // the loop condition, in a catch filter, or in an `if` inside a catch clause that throws.
+    private static bool IsBoundedByConstant(
+        SyntaxNode loop,
+        TryStatementSyntax guard,
+        ExpressionSyntax? condition,
+        SemanticModel model,
+        CancellationToken cancellationToken)
+    {
+        var places = new List<SyntaxNode>();
+        if (condition is not null)
+        {
+            places.Add(condition);
+        }
+
+        foreach (var @catch in guard.Catches)
+        {
+            if (@catch.Filter is { } filter)
+            {
+                places.Add(filter.FilterExpression);
+            }
+
+            places.AddRange(@catch.Block.DescendantNodes().OfType<IfStatementSyntax>()
+                .Where(static @if => @if.Statement.DescendantNodesAndSelf().Any(static node => node is ThrowStatementSyntax or ThrowExpressionSyntax))
+                .Select(static @if => @if.Condition));
+        }
+
+        return places
+            .SelectMany(static place => place.DescendantNodesAndSelf().OfType<BinaryExpressionSyntax>())
+            .Any(comparison => IsCounterBound(comparison, loop, model, cancellationToken));
+    }
+
+    private static bool IsCounterBound(BinaryExpressionSyntax comparison, SyntaxNode loop, SemanticModel model, CancellationToken cancellationToken)
+    {
+        if (!comparison.IsKind(SyntaxKind.LessThanExpression)
+            && !comparison.IsKind(SyntaxKind.LessThanOrEqualExpression)
+            && !comparison.IsKind(SyntaxKind.GreaterThanExpression)
+            && !comparison.IsKind(SyntaxKind.GreaterThanOrEqualExpression))
+        {
+            return false;
+        }
+
+        return (IsCounter(comparison.Left, loop, model, cancellationToken) && IsIntegerConstant(comparison.Right, model, cancellationToken))
+            || (IsCounter(comparison.Right, loop, model, cancellationToken) && IsIntegerConstant(comparison.Left, model, cancellationToken));
+    }
+
+    // `attempts`, or `++attempts` / `attempts++` written in the comparison itself.
+    private static bool IsCounter(ExpressionSyntax side, SyntaxNode loop, SemanticModel model, CancellationToken cancellationToken)
+    {
+        while (side is ParenthesizedExpressionSyntax parenthesized)
+        {
+            side = parenthesized.Expression;
+        }
+
+        side = side switch
+        {
+            PrefixUnaryExpressionSyntax prefix => prefix.Operand,
+            PostfixUnaryExpressionSyntax postfix => postfix.Operand,
+            _ => side,
+        };
+
+        return side is IdentifierNameSyntax identifier
+            && model.GetSymbolInfo(identifier, cancellationToken).Symbol is ILocalSymbol
+            && IsIncrementedWithin(identifier.Identifier.ValueText, loop);
+    }
+
+    private static bool IsIntegerConstant(ExpressionSyntax expression, SemanticModel model, CancellationToken cancellationToken) =>
+        model.GetConstantValue(expression, cancellationToken) is { HasValue: true, Value: int or long or short or byte or uint or ulong or ushort or sbyte };
 
     // The innermost loop saves once per batch when one iteration handles a chunk or page,
     // or when the save only runs once a threshold of processed items is reached.
