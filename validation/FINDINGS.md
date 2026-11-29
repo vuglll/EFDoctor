@@ -443,7 +443,7 @@ The corpus was re-run after each of four fixes, and nothing else changed:
 ### Next steps
 
 1. ~~Follow AutoMapper `ProjectTo` in the chain proof.~~ Done; see below.
-2. Consider EFD001's bounded retry loop.
+2. ~~Consider EFD001's bounded retry loop.~~ Done; see below.
 
 ## AutoMapper `ProjectTo` (`improve-query-chain-projectto`)
 
@@ -461,3 +461,10 @@ The chain proof now follows AutoMapper's `ProjectTo<T>(…)` as a projection. Th
 - **Why only 13:** about 90 of Kavita's `ProjectTo` chains end in a list materializer. Most have a recognized bound, a key filter such as `Where(x => x.AppUserId == userId)` or a `Take`. Others pass through Kavita's own extension methods, such as `WhereIf`, `Search`, and `RestrictAgainstAgeRestriction`, which end the proof as any helper method does.
 - **EFD006:** `LibraryRepository.GetLibraryDtoByIdAsync`, the `AsSplitQuery()` after `ProjectTo`, no longer has a finding to lose. `improve-efd006-global-split-query` had already silenced it, because Kavita splits queries by default. The fixtures cover the shape.
 - **Bookkeeping:** this run's triage files weren't kept, so `SUMMARY.md`'s EFD005, EFD010, and Kavita rows were updated by hand from the table above.
+
+## EFD001 retry loops (`improve-efd001-retry-loop`)
+
+EFD001 no longer treats a bounded retry loop around one save as a per-item loop. A retry loop is a `while`, `do`/`while`, or `for` loop where the save is in a `try`/`catch`, the loop ends once the save succeeds, and an attempt counter compared with a constant bounds it.
+
+The corpus was run on `dev` and on the change, and the two reports were compared finding by finding. The only difference is the ErsatzTV false positive in `MediaSourceRepository`, `while (!success && attempts < 3)` around `SaveChangesAsync`, which is gone. EFD001 is now 1 TP, 16 `acceptable`, and 0 FP. `SUMMARY.md`'s EFD001 and ErsatzTV rows were updated by hand.
+

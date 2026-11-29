@@ -34,7 +34,7 @@ The analyzer SHALL report only invocations whose resolved method is an instance 
 - **THEN** the analyzer does not report EFD001
 
 ### Requirement: Recognize supported loop execution scopes
-The analyzer SHALL treat `for`, `foreach`, `await foreach`, `while`, and `do`/`while` bodies as supported loop execution scopes. A `foreach` or `await foreach` whose collection expression has an option type, a generic type with one type parameter named `Option`, `Maybe`, or `Optional`, SHALL NOT be a loop execution scope, because it runs at most once; the analyzer SHALL look for an enclosing supported loop instead. A matching invocation SHALL remain in the loop execution scope when nested in ordinary blocks such as conditionals, `try` statements, `using` statements, switches, or nested loops. A conditional whose condition is a batch threshold, as defined in "Do not report saves that run once per batch", is not an ordinary block for this purpose.
+The analyzer SHALL treat `for`, `foreach`, `await foreach`, `while`, and `do`/`while` bodies as supported loop execution scopes. A `foreach` or `await foreach` whose collection expression has an option type, a generic type with one type parameter named `Option`, `Maybe`, or `Optional`, SHALL NOT be a loop execution scope, because it runs at most once; the analyzer SHALL look for an enclosing supported loop instead. A `while`, `do`/`while`, or `for` loop that only retries the save, as defined in "Do not report a save in a bounded retry loop", SHALL NOT be a loop execution scope either, and the analyzer SHALL look for an enclosing supported loop instead. A matching invocation SHALL remain in the loop execution scope when nested in ordinary blocks such as conditionals, `try` statements, `using` statements, switches, or nested loops. A conditional whose condition is a batch threshold, as defined in "Do not report saves that run once per batch", is not an ordinary block for this purpose.
 
 #### Scenario: Each supported loop form
 - **WHEN** a matching invocation occurs directly within any supported loop form
@@ -115,6 +115,29 @@ Only the innermost enclosing loop SHALL be considered. A per-item loop nested in
 #### Scenario: Ordinary condition is not a batch threshold
 - **WHEN** a matching invocation in a per-item loop is guarded by a condition that is not a batch threshold, such as `if (item.IsTransient)` or `if (i > 0)` on the iteration variable
 - **THEN** the analyzer reports EFD001
+
+### Requirement: Do not report a save in a bounded retry loop
+A `while`, `do`/`while`, or `for` loop SHALL be a retry loop for a save when the save is in the `try` block of a `try` statement with a `catch` clause in the loop's body, the loop ends once the save succeeds, and an attempt counter compared with a compile-time integer constant bounds the loop. `foreach` and `await foreach` SHALL NOT be retry loops.
+
+#### Scenario: Retry until success with a flag
+- **WHEN** `while (!success && attempts < 3) { try { db.SaveChanges(); success = true; } catch (DbUpdateException) { attempts++; } }` encloses the save, and no other supported loop does
+- **THEN** the analyzer does not report EFD001
+
+#### Scenario: Retry with break or return
+- **WHEN** `for (var attempt = 0; attempt < 3; attempt++) { try { db.SaveChanges(); break; } catch (DbUpdateException) { } }`, or a loop whose `try` block returns after the save, encloses the save
+- **THEN** the analyzer does not report EFD001
+
+#### Scenario: Bound checked in the catch clause
+- **WHEN** `while (true) { try { db.SaveChanges(); return; } catch (DbUpdateException) when (++attempts < MaxAttempts) { } }`, where `MaxAttempts` is a `const int`, or a catch clause that runs `if (attempts >= 3) throw;`, encloses the save
+- **THEN** the analyzer does not report EFD001
+
+#### Scenario: Retry loop inside a per-item loop
+- **WHEN** a retry loop around the save is nested inside a per-item `foreach`
+- **THEN** the analyzer reports EFD001, for the enclosing per-item loop
+
+#### Scenario: Not a retry loop
+- **WHEN** a loop around the save has no `try` with a `catch`, doesn't end once the save succeeds, is bounded only by a value that isn't a compile-time constant, or is a `foreach`
+- **THEN** the analyzer reports EFD001 as for any other loop
 
 ### Requirement: Emit one actionable diagnostic per invocation
 The analyzer SHALL emit exactly one EFD001 diagnostic for each matching invocation. The diagnostic SHALL have high confidence, identify the invocation source span, explain that saving within a loop can cause repeated database round trips and inhibit effective batching, and avoid asserting that the occurrence is always incorrect.
