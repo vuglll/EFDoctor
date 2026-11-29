@@ -82,6 +82,13 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
 
     [Theory]
     [MemberData(nameof(PositiveCases))]
+    [Trait("Spec", "efd017-projection-drops-include/Scalar projection after include")]
+    [Trait("Spec", "efd017-projection-drops-include/DTO projection after include")]
+    [Trait("Spec", "efd017-projection-drops-include/Query composition between include and projection")]
+    [Trait("Spec", "efd017-projection-drops-include/Proven DbSet origin")]
+    [Trait("Spec", "efd017-projection-drops-include/Inline direct chain")]
+    [Trait("Spec", "efd017-projection-drops-include/Include chain stored in a local")]
+    [Trait("Spec", "efd017-projection-drops-include/Curated validation suite")]
     public async Task ReportsIncludesDroppedByNonEntityProjection(string source, int expectedCount)
     {
         var diagnostics = await AnalyzeAsync(source);
@@ -104,6 +111,13 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
 
     [Theory]
     [MemberData(nameof(NegativeCases))]
+    [Trait("Spec", "efd017-projection-drops-include/Identity projection")]
+    [Trait("Spec", "efd017-projection-drops-include/Wrapper containing the source entity")]
+    [Trait("Spec", "efd017-projection-drops-include/Direct source-rooted reference projection")]
+    [Trait("Spec", "efd017-projection-drops-include/Unrelated same-named methods")]
+    [Trait("Spec", "efd017-projection-drops-include/Include chain stored in a conditionally reassigned local")]
+    [Trait("Spec", "efd017-projection-drops-include/Materialization before projection")]
+    [Trait("Spec", "efd017-projection-drops-include/Curated validation suite")]
     public async Task DoesNotReportPreservedAmbiguousOrUnrelatedShapes(string source)
     {
         var diagnostics = await AnalyzeAsync(source);
@@ -112,6 +126,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Finding contract")]
     public async Task ReportsOnceAtCompleteSelectInvocationWithAllIncludePaths()
     {
         var source = QuerySource("static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Include(parent => parent.Children).ThenInclude(child => child.Toys).Where(parent => parent.Active).Select(parent => new { parent.Id }).ToList();");
@@ -127,6 +142,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Static extension syntax")]
     public async Task StaticAndReducedSyntaxProduceEquivalentFindings()
     {
         var reduced = Assert.Single(await AnalyzeAsync(QuerySource("static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Select(parent => parent.Id);")));
@@ -143,6 +159,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     [InlineData("parent => new ParentSummary(parent.Id, parent.Name)", "a new 'ParentSummary' object built from scalar values")]
     [InlineData("parent => new ParentDto { Id = parent.Id }", "a new 'ParentDto' object built from scalar values")]
     [InlineData("parent => new { parent.Id, OwnerName = parent.Owner.Name }", "an anonymous object with scalar members Id, OwnerName")]
+    [Trait("Spec", "efd017-projection-drops-include/Finding contract")]
     public async Task EvidenceDescribesProjectionShape(string selector, string expectedShape)
     {
         var diagnostic = Assert.Single(await AnalyzeAsync(QuerySource($"static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Select({selector});")));
@@ -151,6 +168,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Projection already selects required navigation data")]
     public async Task RemediationExplainsProjectionAlreadyReadsIncludedNavigation()
     {
         var diagnostic = Assert.Single(await AnalyzeAsync(QuerySource("static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Select(parent => parent.Owner.Name);")));
@@ -189,6 +207,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Suppressed finding")]
     public async Task HonorsPragmaSuppressionWhileSiblingStillReports()
     {
         var source = QuerySource("""
@@ -203,6 +222,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Suppressed finding")]
     public async Task HonorsEditorConfigSuppression()
     {
         var source = QuerySource("static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Select(parent => parent.Id);");
@@ -218,6 +238,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Suppressed finding")]
     public async Task HonorsSuppressMessageAttributeWhileSiblingStillReports()
     {
         var source = QuerySource("""
@@ -230,6 +251,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     }
 
     [Fact]
+    [Trait("Spec", "efd017-projection-drops-include/Generated source")]
     public async Task SkipsGeneratedCode()
     {
         var source = "// <auto-generated/>\n" + QuerySource("static object Run(TestContext context) => context.Parents.Include(parent => parent.Owner).Select(parent => parent.Id);");
@@ -261,6 +283,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<ParentDto>(context.Parents.Include(p => p.Owner), configuration).ToList()", "AutoMapper ProjectTo<ParentDto>")]
     [InlineData("mapper.ProjectTo<ParentDto>(context.Parents.Include(p => p.Children).Where(p => p.Active)).ToList()", "AutoMapper ProjectTo<ParentDto>")]
     [InlineData("Mapster.Extensions.ProjectToType<ParentDto>(context.Parents.Include(p => p.Owner)).ToList()", "Mapster ProjectToType<ParentDto>")]
+    [Trait("Spec", "efd017-projection-drops-include/Include before a mapping projection")]
     public async Task ReportsAnIncludeBeforeAMappingProjection(string query, string library)
     {
         var source = QuerySource($"static object Run(TestContext context, AutoMapper.IConfigurationProvider configuration, AutoMapper.IMapper mapper) => {query};") + AnalyzerTestHarness.AutoMapperStub;
@@ -273,6 +296,7 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
     [Theory]
     [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<Parent>(context.Parents.Include(p => p.Owner), configuration).ToList()")]
     [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<ParentDto>(context.Parents.Where(p => p.Active), configuration).ToList()")]
+    [Trait("Spec", "efd017-projection-drops-include/Mapping projection to the entity type or without includes")]
     public async Task DoesNotReportAMappingProjectionToTheEntityOrWithoutIncludes(string query)
     {
         var source = QuerySource($"static object Run(TestContext context, AutoMapper.IConfigurationProvider configuration) => {query};") + AnalyzerTestHarness.AutoMapperStub;
