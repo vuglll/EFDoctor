@@ -4,6 +4,10 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 
 ## Unreleased
 
+### Added
+
+- A code fix for EFD004 in the `EFDoctor.Analyzers` package: **Move into the query** moves the `Where`, `Select`, `OrderBy`, `OrderByDescending`, `Skip`, or `Take` right after a `ToList`, `ToArray`, or awaited `ToListAsync`/`ToArrayAsync` to before it, so EF Core runs it in SQL. It isn't offered where the materialized result type could break the code, such as an ordering followed by `ThenBy`.
+
 ## 0.7.0
 
 ### Added

@@ -62,7 +62,7 @@ Value, static detectability, and false-positive risk are estimates. Rules marked
 
 These improve existing rules rather than adding new ones:
 
-- **Code fixes.** `EFDoctor.Analyzers` ships quick-action fixes for EFD002, EFD010, EFD019, EFD026, and EFD029. A candidate for more: EFD004 (move the operator before the materializer).
+- **Code fixes.** `EFDoctor.Analyzers` ships quick-action fixes for EFD002, EFD004, EFD010, EFD019, EFD026, and EFD029.
 - **Validation.** Keep growing the corpus, and triage every finding against the 90% precision bar.
 - **.NET 11 and EF Core 11.** The analyzers (`netstandard2.0`) and the CLI (`net10.0`, rolling forward) already run on .NET 11, but every test compiles against EF Core 10. Run the suite against EF Core 11 and add it to CI, add a `net11.0` CLI fixture and a .NET 11 SDK job, review EF Core 11's new query, async, and bulk APIs for rules that should recognize them, and add EF Core 11 projects to the validation corpus.
 - **Package icon and social preview.** Both NuGet packages share one `icon.png`, `src/EFDoctor.Cli/Package/icon.png`. Design a clearer icon that reads at NuGet's small sizes, and consider a separate mark for `EFDoctor.Analyzers`. Upload a GitHub social preview image (1280×640) with the name, the tagline, and a diagnostic, so links to the repository show more than the default card.
