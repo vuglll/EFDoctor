@@ -241,6 +241,41 @@ public sealed class SaveChangesInLoopAnalyzerTests
         Assert.Equal(expected, (await AnalyzerTestHarness.AnalyzeAsync(source)).Length);
     }
 
+    [Theory]
+    [Trait("Spec", "efd001-detection/Retry until success with a flag")]
+    [InlineData("var success = false; var attempts = 0; while (!success && attempts < 3) { try { context.SaveChanges(); success = true; } catch (DbUpdateException) { attempts++; } }")]
+    [InlineData("var done = false; var attempts = 0; do { try { context.SaveChanges(); done = true; } catch (DbUpdateException) { attempts++; } } while (done == false && attempts <= MaxAttempts);")]
+    [Trait("Spec", "efd001-detection/Retry with break or return")]
+    [InlineData("for (var attempt = 0; attempt < 3; attempt++) { try { context.SaveChanges(); break; } catch (DbUpdateException) { } }")]
+    [InlineData("for (var attempt = 1; attempt <= MaxAttempts; attempt++) { try { context.SaveChanges(); return; } catch (Exception) { } }")]
+    [Trait("Spec", "efd001-detection/Bound checked in the catch clause")]
+    [InlineData("var attempts = 0; while (true) { try { context.SaveChanges(); return; } catch (DbUpdateException) when (++attempts < MaxAttempts) { } }")]
+    [InlineData("var attempts = 0; while (true) { try { context.SaveChanges(); break; } catch (DbUpdateException) { attempts++; if (attempts >= 3) { throw; } } }")]
+    public async Task DoesNotReportASaveInABoundedRetryLoop(string statement)
+    {
+        var source = AnalyzerTestHarness.ContextSource($"const int MaxAttempts = 3; static void Run(TestContext context, int maxRetries) {{ {statement} }}");
+
+        Assert.Empty(await AnalyzerTestHarness.AnalyzeAsync(source));
+    }
+
+    [Theory]
+    [Trait("Spec", "efd001-detection/Retry loop inside a per-item loop")]
+    [InlineData("foreach (var name in new[] { \"a\", \"b\" }) { var attempts = 0; while (true) { try { context.SaveChanges(); break; } catch (DbUpdateException) when (++attempts < 3) { } } }")]
+    [Trait("Spec", "efd001-detection/Not a retry loop")]
+    [InlineData("var attempts = 0; while (attempts < 3) { context.SaveChanges(); attempts++; }")]
+    [InlineData("for (var attempt = 0; attempt < 3; attempt++) { try { context.SaveChanges(); } catch (DbUpdateException) { } }")]
+    [InlineData("var attempts = 0; while (attempts < maxRetries) { try { context.SaveChanges(); break; } catch (DbUpdateException) { attempts++; } }")]
+    [InlineData("var success = false; var attempts = 0; while (!success && attempts < 3) { try { context.SaveChanges(); success = true; } finally { attempts++; } }")]
+    [InlineData("var success = false; var attempts = 0; while (attempts < 3) { try { context.SaveChanges(); success = true; } catch (DbUpdateException) { attempts++; } }")]
+    [InlineData("foreach (var attempt in new[] { 1, 2, 3 }) { try { context.SaveChanges(); break; } catch (DbUpdateException) { } }")]
+    [InlineData("for (var attempt = 0; attempt < 3; attempt++) { try { foreach (var name in new[] { \"a\" }) { context.SaveChanges(); } break; } catch (DbUpdateException) { } }")]
+    public async Task ReportsLoopsThatAreNotBoundedRetries(string statement)
+    {
+        var source = AnalyzerTestHarness.ContextSource($"const int MaxAttempts = 3; static void Run(TestContext context, int maxRetries) {{ {statement} }}");
+
+        Assert.Single(await AnalyzerTestHarness.AnalyzeAsync(source));
+    }
+
     // Option types as LanguageExt and CSharpFunctionalExtensions declare them: enumerable, with zero or one element.
     private const string OptionTypes = """
         sealed class Item { public string Name { get; set; } = ""; }

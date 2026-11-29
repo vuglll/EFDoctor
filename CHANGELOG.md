@@ -10,6 +10,7 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 
 ### Fixed
 
+- EFD001 doesn't report a save in a bounded retry loop: a `while`, `do`/`while`, or `for` loop that retries the save in a `try`/`catch`, ends once it succeeds, and is bounded by an attempt counter compared with a constant. A retry loop inside a per-item loop is still reported. On the validation corpus this removes EFD001's last false positive, in ErsatzTV.
 - EFD006 honors an `AsSplitQuery()` or `AsSingleQuery()` written after AutoMapper's `ProjectTo`. It used to analyze the chain only up to `ProjectTo`, and reported the sibling includes before it.
 
 ## 0.6.0
