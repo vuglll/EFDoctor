@@ -18,6 +18,8 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
+      # Reused MSBuild nodes outlive the tests' child builds and hold their output pipes open.
+      MSBUILDDISABLENODEREUSE: "1"
       PROJECT: src/EFDoctor.Cli/EFDoctor.Cli.csproj
       ANALYZERS_PROJECT: src/EFDoctor.Analyzers/EFDoctor.Analyzers.csproj
     steps:
