@@ -375,6 +375,19 @@ public sealed class EfQueryLocalsTests
         Assert.Null(Prove($"return Probe({query}.ToList());", followComposedLocals: true));
     }
 
+    [Fact]
+    [Trait("Spec", "query-chain-local-tracking/Mapster ProjectToType")]
+    public void MapsterProjectToTypeIsFollowedAsAProjection()
+    {
+        var analysis = Prove("""
+            Probe(Mapster.Extensions.ProjectToType<ItemDto>(context.Items.Where(item => item.Active)).ToList());
+            return null!;
+            """);
+
+        Assert.NotNull(analysis);
+        Assert.Equal("Queryable.Where -> Mapster.ProjectToType", Chain(analysis));
+    }
+
     private static EfQueryChainAnalysis? Prove(string body, bool followComposedLocals = false)
     {
         var source = $$"""

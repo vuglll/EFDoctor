@@ -83,9 +83,9 @@ These improve existing rules rather than adding new ones:
 5. **Outside use.** Issues and false-positive reports from users other than the maintainer.
 
 The plan is three steps:
-- **0.8:** the recall items under cross-cutting work.
-- **0.9:** .NET 11 and EF Core 11, the compatibility policy, and a cleared corpus backlog. It's a release candidate, and nothing is renamed after it.
-- **1.0:** 0.9 with fixes only, once nothing breaking has come up.
+- **0.8:** the recall items under cross-cutting work, and a fully triaged corpus.
+- **0.9:** .NET 11 and EF Core 11, and nothing else.
+- **1.0:** the compatibility policy and fixes only, once nothing breaking has come up on 0.9.
 
 The held-back candidate rules and live SQL Server checks can ship in 1.x as new rules.
 

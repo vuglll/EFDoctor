@@ -498,3 +498,31 @@ EFD037 now follows the result local through `Where`, orderings, `Skip`, and `Tak
 - **22 new findings, all `acceptable`, none removed.** All are in Smartstore's installation seed data, `InvariantSeedData.Variants.cs`. It loads every value of a product attribute, then reads only the `Id` of the one that `First(…)` picks. The shape is right, but the code runs once at installation, like the six seed-data findings EFD037 already had.
 - No other project changed. Their results pass through these operators into something outside the supported reads, such as a returned list or a mapper.
 
+## Mapping projections and EFD033 (`improve-mapping-projections-and-efd033`)
+
+Mapster's `ProjectToType` is a projection, EFD017 reports includes before a mapping projection, and EFD033 follows one dependency. The corpus was run before and after, and the reports were compared finding by finding.
+
+- **8 new EFD017 findings, all `TP`, in Kavita.** Each is an `Include` before `ProjectTo<…Dto>`, which EF Core ignores. For example, `LibraryRepository.GetLibraryDtoByIdAsync` includes `Folders` and `LibraryFileTypes`, then projects to `LibraryDto`, as the round-2 notes first pointed out. The mapping loads the navigations it reads on its own, so the includes are dead code. EFD017 is now 17 of 17 `TP`.
+- **No EFD033 change.** eShop's `GracePeriodManagerService` takes `IGracePeriodOrdersRepository`, whose implementation uses an `NpgsqlDataSource`, not a `DbContext`, so it's correctly not reported. No corpus project uses Mapster.
+
+## EFD036 cross-project triage, and the `Equals` fix
+
+Every cross-project EFD036 finding is now triaged, and none is left `TODO`.
+
+- **A false-positive class, fixed.** EFD036 treated only `==` as an equality filter, so `pref.UserId.Equals(userId) && pref.Client == client` was judged on `Client` alone and reported, though `UserId` leads an index. This hit Jellyfin's display preferences, trickplay, attachment, and media-segment queries, and a Bitwarden auth-request and organization-user query: 12 false positives, now gone. `x.Column.Equals(value)` with one argument now counts as equality.
+- **The fix also found 13 more.** These are queries that filter only through `Equals`. The clearest are Jellyfin's `MediaSegment` lookups by `ItemId` (5), on a table whose snapshot has only the primary key, so every per-item segment read scans it. There's also Kavita's `MangaFile` lookup by `KoreaderHash`.
+- **Final verdicts for the 134 cross-project findings: 18 `TP`, 114 `acceptable`, 2 `debatable`, 0 `FP`.**
+  - **TP:**
+    - Bitwarden: grants by `SubjectId` (2), invoice items by `InvoiceId`, sponsorships by `OfferedToEmail`, transactions by gateway ID, organizations by SSO `Identifier`, and domains by `DomainName`.
+    - ErsatzTV: media files by path prefix, and Plex shows by `Key`.
+    - Skoruba: log cleanup by `TimeStamp` (2).
+    - eShop: pending event-log entries by `TransactionId`.
+    - Jellyfin and Kavita: the `ItemId` and `KoreaderHash` lookups above.
+  - **Debatable:** Bitwarden's purge of deleted ciphers by `DeletedDate`, a background job on a very large table, and Kavita's reading-session statistics by `StartTime`.
+  - **Acceptable:**
+    - one-off code: Kavita's 35 manual-migration history checks and other migrations, seeders, `DbInitializer`, and run-once cleaners;
+    - small configuration tables;
+    - low-cardinality enum and flag columns, where an index rarely helps;
+    - statistics aggregations.
+- Verdicts were given per entity and column, with the source line read for every TP and debatable finding.
+

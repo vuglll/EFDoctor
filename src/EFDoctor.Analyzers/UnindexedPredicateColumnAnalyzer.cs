@@ -188,6 +188,13 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
                 }
 
                 return;
+            // `o.CustomerId.Equals(id)` is an equality filter, as `o.CustomerId == id` is.
+            case IInvocationOperation { TargetMethod.Name: "Equals", TargetMethod.IsStatic: false, Instance: { } equalsInstance } equals
+                when equals.Arguments.Length == 1
+                    && TryGetColumn(equalsInstance, entity, out var equalsColumn)
+                    && !ReadsParameter(equals.Arguments[0].Value, entity):
+                columns.Add(equalsColumn);
+                return;
             case IInvocationOperation { TargetMethod.Name: "StartsWith", Instance: { } instance } startsWith
                 when startsWith.TargetMethod.ContainingType.SpecialType == SpecialType.System_String
                     && TryGetColumn(instance, entity, out var prefixColumn)
