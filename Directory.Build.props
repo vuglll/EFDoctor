@@ -17,7 +17,7 @@
   <!-- One version and one set of release notes for both packages: the EFDoctor tool and
        EFDoctor.Analyzers. -->
   <PropertyGroup Label="Release">
-    <Version>0.6.0</Version>
-    <PackageReleaseNotes>0.6.0: ten new rules, for 36 in all, among them EFD031 (LINQ over a stored-procedure call), EFD032 (change to an AsNoTracking entity that is never saved), EFD033 (DbContext captured by a singleton), EFD034 (EnsureCreated with migrations), and EFD035 and EFD036, which read the model snapshot. The first code fixes ship in the analyzers package, for EFD002, EFD010, EFD019, and EFD029. EFD006 now honors a split-query default, and test-project detection no longer skips projects that only reference an assertion library. See CHANGELOG.md in the package.</PackageReleaseNotes>
+    <Version>0.7.0</Version>
+    <PackageReleaseNotes>0.7.0: every rule built on the query-chain proof now follows AutoMapper ProjectTo, so queries projected to DTOs are analyzed. EFD001 no longer reports a save in a bounded retry loop, EFD006 honors a split mode written after ProjectTo, and the analyzers package adds a code fix for EFD026 that removes a redundant Update call. See CHANGELOG.md in the package.</PackageReleaseNotes>
   </PropertyGroup>
 </Project>

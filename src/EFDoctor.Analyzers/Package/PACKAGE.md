@@ -6,6 +6,8 @@ They report evidence-based findings, such as `SaveChanges` inside a loop, a quer
 
 These are the same rules as the [`EFDoctor`](https://www.nuget.org/packages/EFDoctor) command-line tool. Use the tool for a full report with evidence, likely impact, and remediation, or for JSON output in CI. Use this package to see findings while you write code.
 
+Its findings hold up in real code: three synchronous EF Core calls it found in Microsoft's eShop reference app were [fixed upstream](https://github.com/dotnet/eShop/pull/1041). On a corpus of 10 open-source EF Core applications, it has no open false positives.
+
 > **0.x.** Rules and defaults may still change before 1.0.
 
 ## Install

@@ -4,6 +4,8 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 
 ## Unreleased
 
+## 0.7.0
+
 ### Added
 
 - A code fix for EFD026 in the `EFDoctor.Analyzers` package: **Remove the Update call** deletes a redundant `Update(entity)` statement on an entity the context already tracks, and keeps the comments before it. It isn't offered when the call's result is used, or when the call is the only statement of an `if` or loop without braces.
