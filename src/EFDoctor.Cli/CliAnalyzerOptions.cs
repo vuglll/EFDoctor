@@ -7,10 +7,10 @@ namespace EFDoctor.Cli;
 // Analyzer options for one project in a workspace scan: the project's own options, plus global
 // options that only the whole scan can know. A test project that --include-test-projects brought
 // into the scan gets the analyzers' opt-in, and every project learns whether any project in the
-// scan configures split queries by default.
+// scan configures split queries by default, and the model snapshots of the other projects.
 internal static class CliAnalyzerOptions
 {
-    public static AnalyzerOptions For(AnalyzerOptions options, bool optInTestProject, bool splitQueryByDefault)
+    public static AnalyzerOptions For(AnalyzerOptions options, bool optInTestProject, bool splitQueryByDefault, string? otherSnapshotIndexes = null)
     {
         var added = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (optInTestProject)
@@ -21,6 +21,11 @@ internal static class CliAnalyzerOptions
         if (splitQueryByDefault)
         {
             added[EfSplitQueryConfiguration.SplitQueryByDefaultOption] = bool.TrueString;
+        }
+
+        if (!string.IsNullOrEmpty(otherSnapshotIndexes))
+        {
+            added[EfSnapshotIndexes.SnapshotIndexesOption] = otherSnapshotIndexes!;
         }
 
         return added.Count == 0

@@ -4,6 +4,10 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 
 ## Unreleased
 
+### Changed
+
+- EFD036 judges a query against a model snapshot in another project of the `efdoctor` scan, such as a separate migrations project. Most applications keep their migrations apart from their queries, so EFD036 was silent for them. The CLI passes the snapshots through the `efdoctor.snapshot_indexes` analyzer option. In the analyzer package, a snapshot in another assembly still isn't seen.
+
 ### Added
 
 - A code fix for EFD004 in the `EFDoctor.Analyzers` package: **Move into the query** moves the `Where`, `Select`, `OrderBy`, `OrderByDescending`, `Skip`, or `Take` right after a `ToList`, `ToArray`, or awaited `ToListAsync`/`ToArrayAsync` to before it, so EF Core runs it in SQL. It isn't offered where the materialized result type could break the code, such as an ordering followed by `ThenBy`.

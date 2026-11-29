@@ -91,8 +91,11 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
             },
             OperationKind.Invocation);
 
+        var passedSnapshots = EfSnapshotIndexes.FromOptions(context.Options.AnalyzerConfigOptionsProvider.GlobalOptions).ToList();
         context.RegisterCompilationEndAction(endContext =>
         {
+            // This compilation's own snapshots first, then those the CLI passed from other projects.
+            var allSnapshots = snapshots.Concat(passedSnapshots).ToList();
             // The filters of one query combine: `Where(o => o.CustomerId == id).Where(o => o.Open)`
             // can seek the CustomerId index. Predicates traced to the same origin are one query,
             // judged on all their columns, and reported once, at the first predicate's column.
@@ -106,7 +109,7 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
             foreach (var candidate in queries)
             {
                 var entityName = candidate.Entity.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
-                foreach (var (snapshotName, entities) in snapshots)
+                foreach (var (snapshotName, entities) in allSnapshots)
                 {
                     if (!TryGetLeadingColumns(entityName, entities, out var leading))
                     {

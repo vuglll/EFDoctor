@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The data project of a solution whose migrations live in another project, as Bitwarden's and
+       Jellyfin's do: it queries the context, and the migrations project holds the model snapshot. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);EFD036</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+  </ItemGroup>
+</Project>
