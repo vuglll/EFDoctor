@@ -468,3 +468,19 @@ EFD001 no longer treats a bounded retry loop around one save as a per-item loop.
 
 The corpus was run on `dev` and on the change, and the two reports were compared finding by finding. The only difference is the ErsatzTV false positive in `MediaSourceRepository`, `while (!success && attempts < 3)` around `SaveChangesAsync`, which is gone. EFD001 is now 1 TP, 16 `acceptable`, and 0 FP. `SUMMARY.md`'s EFD001 and ErsatzTV rows were updated by hand.
 
+## EFD036 across projects (`improve-efd036-cross-project-snapshot`)
+
+The CLI now passes each project the model snapshots of the other projects in the scan, so EFD036 can judge queries in a data project against the snapshot in its migrations project. The corpus was run before and after, and the reports were compared finding by finding. Only EFD036 changed: 128 new findings, none removed.
+
+| Project | New EFD036 | Snapshot |
+|---|---:|---|
+| Kavita | 77 | `DataContextModelSnapshot`, for queries in `Kavita.Server` and `Kavita.Services` |
+| Bitwarden | 23 | `DatabaseContextModelSnapshot`, in each provider's migrations project |
+| Jellyfin | 15 | `JellyfinDbModelSnapshot` |
+| ErsatzTV | 12 | `TvContextModelSnapshot` |
+| eShop | 1 | `CatalogContextModelSnapshot`, for the shared integration-event log |
+
+- **Spot-checked, not fully triaged.** 16 findings sampled across the five projects all have the rule's shape, and none is a false positive. They're filters on `Name`, `Type`, `Role`, `Format`, or `Client` columns, and a column that is only the second column of a composite index. They are `TODO` in `SUMMARY.md` until they're triaged one by one. EFD036 is advisory, so they don't count toward the precision gate.
+- **Provider snapshots agree.** Bitwarden keeps one snapshot per database provider, all named `DatabaseContextModelSnapshot`. For the sampled `ClientOrganizationMigrationRecord` filter on `OrganizationId`, every provider's snapshot indexes only `(ProviderId, OrganizationId)`, so the column leads no index in any of them. A snapshot that doesn't map the entity is skipped, and the next one is tried.
+- **Expected acceptable share.** Many hits are in one-off code, such as Kavita's manual migrations, Jellyfin's migration routines, and Bitwarden's seeders. They'll triage as `acceptable`, as same-project EFD036 findings mostly did.
+
