@@ -484,3 +484,10 @@ The CLI now passes each project the model snapshots of the other projects in the
 - **Provider snapshots agree.** Bitwarden keeps one snapshot per database provider, all named `DatabaseContextModelSnapshot`. For the sampled `ClientOrganizationMigrationRecord` filter on `OrganizationId`, every provider's snapshot indexes only `(ProviderId, OrganizationId)`, so the column leads no index in any of them. A snapshot that doesn't map the entity is skipped, and the next one is tried.
 - **Expected acceptable share.** Many hits are in one-off code, such as Kavita's manual migrations, Jellyfin's migration routines, and Bitwarden's seeders. They'll triage as `acceptable`, as same-project EFD036 findings mostly did.
 
+## Composing helpers (`improve-query-chain-helper-methods`)
+
+The origin proof now follows a helper method in the same compilation that only composes its first `IQueryable<T>` parameter, such as Kavita's `WhereIf` and `RestrictAgainstAgeRestriction`. The corpus was run before and after, and the reports were compared finding by finding. **No finding changed.**
+
+- **Why none:** Kavita has 25 queries through those helpers whose chain also contains a candidate operator. The ones in `Kavita.Database` filter by list membership (`ids.Contains(x.Id)`), which isn't a finding. Most of the rest are in `Kavita.Services`, while the helpers are declared in `Kavita.Database`. A helper in another project isn't followed, because its body isn't in the compilation.
+- **Follow-up:** following a helper in a referenced project would need its source. The CLI could pass that the way it passes model snapshots.
+

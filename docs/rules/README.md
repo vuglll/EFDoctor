@@ -39,7 +39,7 @@ var products = query.ToList();                                         // EFD010
 
 A local that a branch replaces with a different query, or recomposes with `Select`, `Concat`, `Union`, or a helper, is not followed. Rules that report a missing bound, ordering, or include, such as EFD005, EFD006, EFD014, and EFD037, never follow a conditionally composed local: a branch could add what they report as missing.
 
-Queries stored in fields or properties, or passed through parameters, return values, or helpers, are not followed by any rule. EFD006 and EFD025 report at an include, so when includes are split across a local, each finding is still reported once.
+Queries stored in fields or properties, or passed through parameters or return values, are not followed by any rule. A helper method is followed only by the rules that use the origin proof, and only when it's in the same compilation and every value it returns composes its first `IQueryable<T>` parameter with element-preserving operators, such as `WhereIf(this IQueryable<T> q, bool c, …) => c ? q.Where(…) : q`. EFD006 and EFD025 report at an include, so when includes are split across a local, each finding is still reported once.
 
 `context.Products.AsQueryable()` is EF Core's own `DbSet<T>.AsQueryable()`, and every rule treats it as `context.Products`.
 

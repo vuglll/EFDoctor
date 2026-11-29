@@ -7,6 +7,7 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 ### Changed
 
 - EFD036 judges a query against a model snapshot in another project of the `efdoctor` scan, such as a separate migrations project. Most applications keep their migrations apart from their queries, so EFD036 was silent for them. The CLI passes the snapshots through the `efdoctor.snapshot_indexes` analyzer option. In the analyzer package, a snapshot in another assembly still isn't seen.
+- The rules that need only a query's origin (EFD004, EFD009, EFD010, EFD013, EFD019, EFD022, and EFD023) follow a query through a helper method in the same compilation that only composes it, such as `WhereIf(this IQueryable<T> q, bool condition, …) => condition ? q.Where(…) : q`. The helper must take and return `IQueryable<T>`, and every value it returns must compose its first parameter with element-preserving operators. Rules that report a missing bound, ordering, or include don't follow a helper, because it may add what they report as missing.
 
 ### Added
 

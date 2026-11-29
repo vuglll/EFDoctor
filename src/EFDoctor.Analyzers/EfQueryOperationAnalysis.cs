@@ -507,6 +507,29 @@ internal static class EfQueryOperationAnalysis
                 || method.ContainingNamespace.ToDisplayString() == "Microsoft.EntityFrameworkCore");
         if (!isQueryable && !isEfComposition)
         {
+            // A helper that only composes its first parameter keeps that query's origin, though
+            // the composition inside it is unknown here, so only the origin proof follows it.
+            var helperMark = operations.Count;
+            if (followComposedLocals
+                && EfQueryHelpers.TryGetHelperSource(invocation, queryable, efExtensions, out var helperSource)
+                && TryAnalyzeSourceCore(
+                    helperSource,
+                    queryable,
+                    dbSet,
+                    dbContext,
+                    efExtensions,
+                    modelKeys,
+                    followComposedLocals,
+                    operations,
+                    localHops,
+                    out origin,
+                    out rowBound))
+            {
+                operations.Add($"helper '{method.Name}'");
+                return true;
+            }
+
+            operations.Count = helperMark;
             origin = operation;
             rowBound = RowBound.None;
             return false;
