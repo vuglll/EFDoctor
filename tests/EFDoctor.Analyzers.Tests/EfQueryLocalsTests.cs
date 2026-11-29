@@ -351,6 +351,30 @@ public sealed class EfQueryLocalsTests
             """, followComposedLocals: true));
     }
 
+    [Theory]
+    [Trait("Spec", "query-chain-local-tracking/Composing helper is followed by the origin proof")]
+    [InlineData("context.Items.AsNoTracking().WhereIf(flag, item => item.Active)", "EF.AsNoTracking -> helper 'WhereIf'")]
+    [InlineData("context.Items.ActiveFirst(flag).Take(5)", "helper 'ActiveFirst' -> Queryable.Take")]
+    public void ComposingHelperIsFollowedByTheOriginProof(string query, string chain)
+    {
+        var body = $"return Probe({query}.ToList());";
+
+        Assert.Null(Prove(body));
+        var analysis = Prove(body, followComposedLocals: true);
+        Assert.NotNull(analysis);
+        Assert.Equal("context.Items", analysis.Origin.Syntax.ToString());
+        Assert.Equal(chain, Chain(analysis));
+    }
+
+    [Theory]
+    [Trait("Spec", "query-chain-local-tracking/Helper that replaces or reshapes the query is not followed")]
+    [InlineData("context.Items.Replaced(context)")]
+    [InlineData("context.Items.Reprojected()")]
+    public void HelperThatReplacesOrReshapesTheQueryIsNotFollowed(string query)
+    {
+        Assert.Null(Prove($"return Probe({query}.ToList());", followComposedLocals: true));
+    }
+
     private static EfQueryChainAnalysis? Prove(string body, bool followComposedLocals = false)
     {
         var source = $$"""
@@ -385,6 +409,16 @@ public sealed class EfQueryLocalsTests
                 }
 
                 static T Probe<T>(T value) => value;
+                static IQueryable<T> WhereIf<T>(this IQueryable<T> query, bool condition, System.Linq.Expressions.Expression<Func<T, bool>> predicate) =>
+                    condition ? query.Where(predicate) : query;
+                static IQueryable<Item> ActiveFirst(this IQueryable<Item> query, bool all)
+                {
+                    if (all) return query;
+                    var active = query.Where(item => item.Active);
+                    return active.OrderBy(item => item.Id);
+                }
+                static IQueryable<Item> Replaced(this IQueryable<Item> query, TestContext context) => context.Items.Take(1);
+                static IQueryable<Item> Reprojected(this IQueryable<Item> query) => query.Select(item => new Item { Id = item.Id });
                 static void Touch(ref IQueryable<Item> query) { }
                 static void Replace(out IQueryable<Item> query) => query = Enumerable.Empty<Item>().AsQueryable();
             }
