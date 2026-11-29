@@ -1,41 +1,39 @@
 # EFDoctor
 
-[![CI](https://github.com/vuglll/EFDoctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vuglll/EFDoctor/actions/workflows/ci.yml)
-[![NuGet: EFDoctor](https://img.shields.io/nuget/v/EFDoctor.svg?label=EFDoctor)](https://www.nuget.org/packages/EFDoctor)
 [![NuGet: EFDoctor.Analyzers](https://img.shields.io/nuget/v/EFDoctor.Analyzers.svg?label=EFDoctor.Analyzers)](https://www.nuget.org/packages/EFDoctor.Analyzers)
+[![NuGet: EFDoctor](https://img.shields.io/nuget/v/EFDoctor.svg?label=EFDoctor%20CLI)](https://www.nuget.org/packages/EFDoctor)
+[![CI](https://github.com/vuglll/EFDoctor/actions/workflows/ci.yml/badge.svg)](https://github.com/vuglll/EFDoctor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**Find the EF Core performance and correctness problems that survive code review.**
+**Roslyn analyzers that catch EF Core performance and correctness bugs while you type.**
 
-EFDoctor reads your code with Roslyn and reports EF Core anti-patterns: `SaveChanges` inside a loop, synchronous database calls in async code, unbounded `ToList`, cartesian `Include` chains, raw SQL built from strings, and more. Each finding comes with the evidence that matched, the likely impact, and a fix. It runs locally, as a .NET tool or as an analyzer package in your build, and nothing leaves your machine.
-
-![efdoctor analyzing Microsoft's eShop](docs/assets/demo.svg)
-
-<sub>Real output of `efdoctor` 0.2.0 on [Microsoft's eShop](https://github.com/dotnet/eShop) at commit `b4a4087`, trimmed to two of its 15 findings. Paths are shown relative to the checkout.</sub>
-
-> **Project status:** 0.x. EFD001 through EFD006, and EFD009 through EFD038 ship in the `efdoctor` tool and the `EFDoctor.Analyzers` package. Rules, options, and output may still change before 1.0; see the [roadmap](docs/roadmap.md).
-
-## Quick start
-
-You need the .NET 10 runtime or later, and a solution that's already restored or built.
+Add one package, and your IDE and build flag EF Core mistakes that survive code review: `SaveChanges` inside a loop, synchronous database calls in async code, unbounded `ToList`, cartesian `Include` chains, LINQ that EF Core can't translate, raw SQL built from strings, and more. Every diagnostic links to a rule page that explains the evidence, the likely cost, and the fix, and the mechanical fixes are one quick action away. It all runs inside the compiler, with no telemetry and nothing sent anywhere.
 
 ```bash
-dotnet tool install --global EFDoctor
-efdoctor analyze path/to/App.sln
+dotnet add package EFDoctor.Analyzers
 ```
 
-Use `--format json` for automation. The exit code is `0` for no findings, `1` for findings, and `2` when the target can't be analyzed. The [usage guide](docs/usage.md) covers every option, JSON output, and local-tool installs.
+> **Project status:** 0.x. EFD001 through EFD006, and EFD009 through EFD038 ship in the `EFDoctor.Analyzers` package and the `efdoctor` tool. Rules, options, and output may still change before 1.0; see the [roadmap](docs/roadmap.md).
 
-## CLI or analyzer package
+## Found in real code, fixed upstream
 
-The same rules ship in two packages. Use either, or both.
+EFDoctor is validated against open-source EF Core applications, and its findings hold up. In Microsoft's [eShop](https://github.com/dotnet/eShop) reference app, it found three `async` Catalog handlers making synchronous EF Core calls (EFD010). One ran once per item in an order:
 
-| | `EFDoctor` (.NET tool) | `EFDoctor.Analyzers` (analyzer package) |
-|---|---|---|
-| Runs | When you run `efdoctor analyze`, locally or in CI | In every build and in the IDE, as you type |
-| Shows | A report: evidence, likely impact, and remediation for each finding; console or JSON | Compiler diagnostics, each linked to its rule page, with quick-action code fixes for the mechanical remediations |
-| Setup | Nothing in the repository | One package reference, for example through central package management |
-| Good for | Auditing a codebase, CI gates, and reviewing every finding with its context | Catching a problem while the code is being written |
+```csharp
+foreach (var orderStockItem in @event.OrderStockItems)
+{
+    var catalogItem = catalogContext.CatalogItems.Find(orderStockItem.ProductId); // EFD010
+    ...
+}
+```
+
+Each call blocked a thread-pool thread for a full database round trip. The fix, `await catalogContext.CatalogItems.FindAsync(...)`, was [merged into dotnet/eShop](https://github.com/dotnet/eShop/pull/1041).
+
+Precision matters more than rule count, so every finding on the corpus gets a verdict. Across 10 projects, including eShop, Jellyfin, Bitwarden, Smartstore, Kavita, and ErsatzTV, EFDoctor reports 600 findings: 92 worth acting on, 484 correct but acceptable in context, 24 debatable, and **no open false positives**. Each rule's page names the acceptable cases. See the [validation corpus and results](validation/).
+
+## Install
+
+Add the package to every project at once, with central package management:
 
 ```xml
 <!-- Directory.Packages.props -->
@@ -47,29 +45,35 @@ The same rules ship in two packages. Use either, or both.
 </ItemGroup>
 ```
 
-In a build, only high-confidence findings are warnings; medium-confidence and advisory findings are suggestions, and test projects are skipped. The [usage guide](docs/usage.md#analyzer-package) covers severities, `.editorconfig` overrides, and supported SDKs.
+It needs the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later, and works with any target framework. It adds nothing to your build output.
 
-## What it finds in real code
+- **Severities follow confidence.** High-confidence findings are warnings. Medium-confidence and advisory findings are suggestions, so they show in the IDE without failing a build. Change any of them in `.editorconfig`, such as `dotnet_diagnostic.EFD005.severity = warning`.
+- **Test projects are skipped.**
+- **Quick actions** fix EFD002 (`Count() > 0` to `Any()`), EFD010 (await the async counterpart), EFD019 (reduce in the query), EFD026 (remove a redundant `Update`), and EFD029 (`OrderBy` to `ThenBy`).
 
-EFDoctor is validated against open-source EF Core applications. The two findings in the demo are real problems in Microsoft's eShop. Here is the second one, in the integration-event handler `OrderStatusChangedToAwaitingValidationIntegrationEventHandler`:
+The [usage guide](docs/usage.md#analyzer-package) covers severities, `.editorconfig`, suppression, and supported SDKs.
 
-```csharp
-foreach (var orderStockItem in @event.OrderStockItems)
-{
-    var catalogItem = catalogContext.CatalogItems.Find(orderStockItem.ProductId); // EFD010
-    ...
-}
+## CLI or analyzer package
+
+The same rules also ship as a .NET tool, for a one-off audit or a CI gate without changing the repository:
+
+```bash
+dotnet tool install --global EFDoctor
+efdoctor analyze path/to/App.sln
 ```
 
-The handler is `async`, but `Find` is synchronous. Every item in the order blocks a thread-pool thread for a full database round trip. The fix EFDoctor suggests:
+![efdoctor analyzing Microsoft's eShop](docs/assets/demo.svg)
 
-```csharp
-var catalogItem = await catalogContext.CatalogItems.FindAsync(orderStockItem.ProductId);
-```
+<sub>Output of `efdoctor` 0.2.0 on eShop at commit `b4a4087`, trimmed to two of its findings.</sub>
 
-The same corpus turned up synchronous `Count()` calls on queries inside async maintenance tasks in [Jellyfin](https://github.com/jellyfin/jellyfin), and a synchronous `SingleOrDefault` in eShop's `DeleteItemById` endpoint.
+| | `EFDoctor.Analyzers` (analyzer package) | `EFDoctor` (.NET tool) |
+|---|---|---|
+| Runs | In every build and in the IDE, as you type | When you run `efdoctor analyze`, locally or in CI |
+| Shows | Compiler diagnostics linked to rule pages, with quick actions | A report with evidence, likely impact, and remediation; console or JSON |
+| Setup | One package reference | Nothing in the repository; needs the .NET 10 runtime and a restored solution |
+| Good for | Catching a problem while the code is being written | Auditing a codebase, CI gates, and reviewing every finding in context |
 
-Precision matters more than rule count, so every finding on the corpus gets a verdict. Across eShop, Jellyfin, Bitwarden, Smartstore, OpenIddict, and Ardalis's Clean Architecture template, 136 findings are triaged so far, with **no false positives**. Many of them are correct but acceptable in context, and each rule's documentation names those cases. The rest, mostly EFD005, are still being triaged. See the [validation corpus and results](validation/).
+Use `--format json` for automation. The exit code is `0` for no findings, `1` for findings, and `2` when the target can't be analyzed. The [usage guide](docs/usage.md) covers every option.
 
 ## Rules
 
