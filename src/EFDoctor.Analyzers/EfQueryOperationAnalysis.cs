@@ -110,6 +110,13 @@ internal static class EfQueryOperationAnalysis
     // doesn't track.
     public const string ProjectToOperation = "AutoMapper.ProjectTo";
 
+    // Mapster's `ProjectToType<TDestination>`, the same kind of projection.
+    public const string ProjectToTypeOperation = "Mapster.ProjectToType";
+
+    // A mapping library's projection: its results are new objects that the context doesn't track.
+    public static bool IsMappingProjection(string operation) =>
+        operation is ProjectToOperation or ProjectToTypeOperation;
+
     public static IMethodSymbol NormalizeMethod(IMethodSymbol method) =>
         (method.ReducedFrom ?? method).OriginalDefinition;
 
@@ -119,10 +126,11 @@ internal static class EfQueryOperationAnalysis
     public static bool IsProjectTo(IMethodSymbol method)
     {
         method = NormalizeMethod(method);
-        return method.Name == "ProjectTo"
+        var ns = method.ContainingType?.ContainingNamespace?.ToDisplayString();
+        return ((method.Name == "ProjectTo" && ns is "AutoMapper" or "AutoMapper.QueryableExtensions")
+                || (method.Name == "ProjectToType" && ns == "Mapster"))
             && method.TypeParameters.Length == 1
             && !method.Parameters.IsEmpty
-            && method.ContainingType?.ContainingNamespace?.ToDisplayString() is "AutoMapper" or "AutoMapper.QueryableExtensions"
             && IsQueryableInterface(method.Parameters[0].Type, generic: null)
             && IsQueryableInterface(method.ReturnType, generic: true);
     }
@@ -496,7 +504,7 @@ internal static class EfQueryOperationAnalysis
                 return false;
             }
 
-            operations.Add(ProjectToOperation);
+            operations.Add(method.Name == "ProjectToType" ? ProjectToTypeOperation : ProjectToOperation);
             return true;
         }
 

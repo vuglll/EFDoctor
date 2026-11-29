@@ -257,6 +257,29 @@ public sealed class ProjectionDropsIncludeAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    [Theory]
+    [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<ParentDto>(context.Parents.Include(p => p.Owner), configuration).ToList()", "AutoMapper ProjectTo<ParentDto>")]
+    [InlineData("mapper.ProjectTo<ParentDto>(context.Parents.Include(p => p.Children).Where(p => p.Active)).ToList()", "AutoMapper ProjectTo<ParentDto>")]
+    [InlineData("Mapster.Extensions.ProjectToType<ParentDto>(context.Parents.Include(p => p.Owner)).ToList()", "Mapster ProjectToType<ParentDto>")]
+    public async Task ReportsAnIncludeBeforeAMappingProjection(string query, string library)
+    {
+        var source = QuerySource($"static object Run(TestContext context, AutoMapper.IConfigurationProvider configuration, AutoMapper.IMapper mapper) => {query};") + AnalyzerTestHarness.AutoMapperStub;
+
+        var diagnostic = Assert.Single(await AnalyzeAsync(source));
+
+        Assert.Contains(library, diagnostic.Properties[DiagnosticPropertyNames.Evidence], StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<Parent>(context.Parents.Include(p => p.Owner), configuration).ToList()")]
+    [InlineData("AutoMapper.QueryableExtensions.Extensions.ProjectTo<ParentDto>(context.Parents.Where(p => p.Active), configuration).ToList()")]
+    public async Task DoesNotReportAMappingProjectionToTheEntityOrWithoutIncludes(string query)
+    {
+        var source = QuerySource($"static object Run(TestContext context, AutoMapper.IConfigurationProvider configuration) => {query};") + AnalyzerTestHarness.AutoMapperStub;
+
+        Assert.Empty(await AnalyzeAsync(source));
+    }
+
     [Fact]
     public void DescriptorUsesCorrectnessWarningMetadata()
     {

@@ -98,3 +98,14 @@ EFD017 SHALL have at least ten positive and ten negative analyzer fixtures cover
 #### Scenario: Curated validation suite
 - **WHEN** the EFD017 analyzer fixture suite runs
 - **THEN** every curated ineffective-include case reports and every curated preserved, ambiguous, in-memory, or unrelated case remains clean
+
+### Requirement: Report includes before a mapping projection
+EFD017 SHALL report AutoMapper's `ProjectTo<T>` or Mapster's `ProjectToType<T>`, as the shared chain proof recognizes them, when its proven source chain contains a resolved `Include` or `ThenInclude` and `T` is not the source's element type. The evidence SHALL name the library, the destination type, and the include paths.
+
+#### Scenario: Include before a mapping projection
+- **WHEN** `context.Parents.Include(p => p.Owner)` is projected with `ProjectTo<ParentDto>(configuration)`, `mapper.ProjectTo<ParentDto>(…)`, or `ProjectToType<ParentDto>()`
+- **THEN** EFD017 reports the projection call
+
+#### Scenario: Mapping projection to the entity type or without includes
+- **WHEN** the projection's destination is the source's own entity type, or the source chain has no include
+- **THEN** EFD017 does not report

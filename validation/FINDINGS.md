@@ -498,3 +498,10 @@ EFD037 now follows the result local through `Where`, orderings, `Skip`, and `Tak
 - **22 new findings, all `acceptable`, none removed.** All are in Smartstore's installation seed data, `InvariantSeedData.Variants.cs`. It loads every value of a product attribute, then reads only the `Id` of the one that `First(…)` picks. The shape is right, but the code runs once at installation, like the six seed-data findings EFD037 already had.
 - No other project changed. Their results pass through these operators into something outside the supported reads, such as a returned list or a mapper.
 
+## Mapping projections and EFD033 (`improve-mapping-projections-and-efd033`)
+
+Mapster's `ProjectToType` is a projection, EFD017 reports includes before a mapping projection, and EFD033 follows one dependency. The corpus was run before and after, and the reports were compared finding by finding.
+
+- **8 new EFD017 findings, all `TP`, in Kavita.** Each is an `Include` before `ProjectTo<…Dto>`, which EF Core ignores. For example, `LibraryRepository.GetLibraryDtoByIdAsync` includes `Folders` and `LibraryFileTypes`, then projects to `LibraryDto`, as the round-2 notes first pointed out. The mapping loads the navigations it reads on its own, so the includes are dead code. EFD017 is now 17 of 17 `TP`.
+- **No EFD033 change.** eShop's `GracePeriodManagerService` takes `IGracePeriodOrdersRepository`, whose implementation uses an `NpgsqlDataSource`, not a `DbContext`, so it's correctly not reported. No corpus project uses Mapster.
+
