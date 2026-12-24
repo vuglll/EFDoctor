@@ -83,7 +83,7 @@ public sealed class SyncDatabaseCallInAsyncAnalyzer : DiagnosticAnalyzer
 
         string? suggestion = null;
 
-        if (SyncTerminals.Contains(method.Name)
+        if ((SyncTerminals.Contains(method.Name) || EfKeyedElementOperators.IsMatch(invocation, efExtensions))
             && (SymbolEqualityComparer.Default.Equals(containingType, queryable)
                 || SymbolEqualityComparer.Default.Equals(containingType, enumerable))
             && EfQueryOperationAnalysis.GetInvocationSource(invocation) is { } source

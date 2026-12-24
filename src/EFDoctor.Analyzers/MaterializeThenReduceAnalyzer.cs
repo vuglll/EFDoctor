@@ -78,7 +78,7 @@ public sealed class MaterializeThenReduceAnalyzer : DiagnosticAnalyzer
         var source = EfQueryOperationAnalysis.GetInvocationSource(materializer);
         if (source is null
             || !EfQueryOperationAnalysis.TryAnalyzeSource(source, queryable, dbSet, dbContext, efExtensions, out var queryAnalysis, followComposedLocals: true)
-            || !TryGetEligibleReducer(materializer, asynchronous, enumerable, queryAnalysis, out var reduction))
+            || !TryGetEligibleReducer(materializer, asynchronous, enumerable, efExtensions, queryAnalysis, out var reduction))
         {
             return;
         }
@@ -126,6 +126,7 @@ public sealed class MaterializeThenReduceAnalyzer : DiagnosticAnalyzer
         IInvocationOperation materializer,
         bool asynchronous,
         INamedTypeSymbol enumerable,
+        INamedTypeSymbol efExtensions,
         EfQueryChainAnalysis queryAnalysis,
         out Reduction reduction)
     {
@@ -193,6 +194,7 @@ public sealed class MaterializeThenReduceAnalyzer : DiagnosticAnalyzer
             "All" when arguments.Length == 1 && IsPredicate(arguments[0]) => "a boolean",
             "Count" or "LongCount" when IsNoneOrPredicate(arguments) => "a count",
             "Sum" or "Min" or "Max" or "Average" when IsAggregateArgument(arguments, invocation.Type) => "an aggregate value",
+            "MinBy" or "MaxBy" when EfKeyedElementOperators.IsMatch(invocation, efExtensions) && IsNonNullableKey(arguments) => "a single element",
             _ => null,
         };
         if (result is null)
@@ -339,6 +341,20 @@ public sealed class MaterializeThenReduceAnalyzer : DiagnosticAnalyzer
             && lambda.Symbol.Parameters.Length == 1
             && EfQueryOperationAnalysis.IsEntityPropertyPath(EfQueryOperationAnalysis.GetLambdaExpression(lambda), lambda.Symbol.Parameters[0]);
     }
+
+    // LINQ skips null keys, and databases order nulls differently, so a nullable key could select
+    // another row in the query. A key behind a navigation can be null too.
+    private static bool IsNonNullableKey(IOperation[] arguments) =>
+        arguments.Length == 1
+        && EfQueryOperationAnalysis.TryGetLambda(arguments[0], out var lambda)
+        && lambda.Symbol.Parameters.Length == 1
+        && EfQueryOperationAnalysis.GetLambdaExpression(lambda) is { } key
+        && EfQueryOperationAnalysis.Unwrap(key) is IPropertyReferenceOperation { Instance: { } instance, Property: { NullableAnnotation: not NullableAnnotation.Annotated } property }
+        && EfQueryOperationAnalysis.Unwrap(instance) is IParameterReferenceOperation parameter
+        && SymbolEqualityComparer.Default.Equals(parameter.Parameter, lambda.Symbol.Parameters[0])
+        && EfQueryOperationAnalysis.IsSimpleMappedProperty(property)
+        && property.Type is { OriginalDefinition.SpecialType: not SpecialType.System_Nullable_T } keyType
+        && (keyType.IsValueType || property.NullableAnnotation == NullableAnnotation.NotAnnotated);
 
     // EF Core cannot translate Last or LastOrDefault over an unordered query.
     private static bool IsOrdered(EfQueryChainAnalysis queryAnalysis) =>

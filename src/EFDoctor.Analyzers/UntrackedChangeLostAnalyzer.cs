@@ -171,7 +171,7 @@ public sealed class UntrackedChangeLostAnalyzer : DiagnosticAnalyzer
             }
 
             isList = ListTerminals.Contains(name);
-            if (!isList && !SingleTerminals.Contains(name))
+            if (!isList && !SingleTerminals.Contains(name) && !EfKeyedElementOperators.IsMatch(candidate, _symbols.EfExtensions))
             {
                 return false;
             }

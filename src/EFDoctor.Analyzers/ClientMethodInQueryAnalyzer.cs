@@ -192,7 +192,8 @@ public sealed class ClientMethodInQueryAnalyzer : DiagnosticAnalyzer
         var containingType = method.ContainingType.OriginalDefinition;
         operatorName = method.Name;
         return (SymbolEqualityComparer.Default.Equals(containingType, queryable) && QueryableOperators.Contains(method.Name))
-            || (SymbolEqualityComparer.Default.Equals(containingType, efExtensions) && EfAsyncOperators.Contains(method.Name));
+            || (SymbolEqualityComparer.Default.Equals(containingType, efExtensions) && EfAsyncOperators.Contains(method.Name))
+            || EfKeyedElementOperators.IsMatch(invocation, efExtensions);
     }
 
     private static bool ReadsParameter(IInvocationOperation invocation, HashSet<IParameterSymbol> parameters)

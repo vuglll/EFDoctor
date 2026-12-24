@@ -45,7 +45,12 @@ public sealed class PackagedAnalyzerTests
     [Trait("Spec", "analyzer-package/Referenced through central package management")]
     [Trait("Spec", "analyzer-package/Suggestions do not fail a build")]
     [Trait("Spec", "analyzer-package/Test project built with the package")]
-    public async Task PackedAnalyzersRunInABuildThroughCentralPackageManagement()
+    public Task PackedAnalyzersRunInABuildThroughCentralPackageManagement() => VerifyPackedAnalyzersAsync("net10.0");
+
+    [Net11Fact]
+    public Task PackedAnalyzersRunInANet11Build() => VerifyPackedAnalyzersAsync("net11.0");
+
+    private static async Task VerifyPackedAnalyzersAsync(string targetFramework)
     {
         var root = RepositoryRoot();
         var workDirectory = Path.Combine(Path.GetTempPath(), $"efdoctor-analyzers-{Guid.NewGuid():N}");
@@ -99,15 +104,15 @@ public sealed class PackagedAnalyzerTests
                   </PropertyGroup>
                   <ItemGroup>
                     <PackageVersion Include="EFDoctor.Analyzers" Version="{ToolInfo.Version}" />
-                    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="{RepositoryPackageVersion("Microsoft.EntityFrameworkCore")}" />
+                    <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="{EfCoreVersion(targetFramework)}" />
                   </ItemGroup>
                 </Project>
                 """);
             var project = Path.Combine(projectDirectory, "App.csproj");
-            await File.WriteAllTextAsync(project, """
+            await File.WriteAllTextAsync(project, $"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
-                    <TargetFramework>net10.0</TargetFramework>
+                    <TargetFramework>{targetFramework}</TargetFramework>
                     <Nullable>enable</Nullable>
                     <ErrorLog>$(MSBuildProjectDirectory)/build.sarif,version=2.1</ErrorLog>
                   </PropertyGroup>
@@ -215,11 +220,16 @@ public sealed class PackagedAnalyzerTests
             : configured;
     }
 
-    private static string RepositoryPackageVersion(string packageId) =>
-        XDocument.Load(Path.Combine(RepositoryRoot(), "Directory.Packages.props"))
+    // Directory.Packages.props sets EFCoreVersion once by default, and again for net11.0.
+    private static string EfCoreVersion(string targetFramework)
+    {
+        var versions = XDocument.Load(Path.Combine(RepositoryRoot(), "Directory.Packages.props"))
             .Descendants()
-            .Single(element => element.Name.LocalName == "PackageVersion" && element.Attribute("Include")?.Value == packageId)
-            .Attribute("Version")!.Value;
+            .Where(static element => element.Name.LocalName == "EFCoreVersion")
+            .ToList();
+        return (versions.SingleOrDefault(element => element.Parent!.Attribute("Condition")?.Value.Contains($"'{targetFramework}'", StringComparison.Ordinal) == true)
+            ?? versions.Single(static element => element.Parent!.Attribute("Condition") is null)).Value;
+    }
 
     private static async Task<ProcessResult> RunAsync(string workingDirectory, params string[] arguments)
     {

@@ -1839,6 +1839,25 @@ public sealed class EndToEndTests
         Assert.Equal("EFD001", finding.GetProperty("ruleId").GetString());
     }
 
+    [Net11Fact]
+    [Trait("Spec", "cli-workspace-loading/Project on .NET 11")]
+    [Trait("Spec", "cli-workspace-loading/Source generator for the .NET 11 compiler")]
+    public async Task Net11ProjectIsAnalyzedWithItsGeneratedCode()
+    {
+        var project = Path.Combine(RepositoryRoot(), "tests", "Fixtures", "Workspace.Net11", "Workspace.Net11.csproj");
+
+        var result = await RunCliAsync("analyze", project, "--format", "json", "--quiet");
+
+        // One finding is next to C# 15 syntax. The other is on a context whose type resolves only
+        // when the source generator runs.
+        Assert.Equal(1, result.ExitCode);
+        Assert.Empty(result.StandardError);
+        using var document = JsonDocument.Parse(result.StandardOutput);
+        Assert.Equal(
+            ["EFD001", "EFD001"],
+            document.RootElement.GetProperty("findings").EnumerateArray().Select(static finding => finding.GetProperty("ruleId").GetString()));
+    }
+
     private static async Task<string> WriteUnrestoredProjectAsync(string directory, string name, bool usesEfCore, bool isTestProject = false)
     {
         var projectDirectory = Path.Combine(directory, name);

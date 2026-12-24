@@ -526,3 +526,17 @@ Every cross-project EFD036 finding is now triaged, and none is left `TODO`.
     - statistics aggregations.
 - Verdicts were given per entity and column, with the source line read for every TP and debatable finding.
 
+## .NET 11 and EF Core 11 (`support-dotnet-11-ef-core-11`)
+
+eShop, Jellyfin, and ardalis/CleanArchitecture have moved to .NET 11 and EF Core 11, so the corpus now pins commits that use them. The corpus was run three times: before the change, with only Roslyn updated, and with the whole change. The reports were compared finding by finding.
+
+- **The Roslyn update changed nothing.** On the nine projects that could be analyzed, every finding is the same, including its text.
+- **The new recognitions changed nothing on unchanged code.** The six projects that kept their commit have the same findings. No corpus project uses `MinBy`, `MaxBy`, or their async forms on an EF Core query, or indexes a complex-type property, so only the tests cover those shapes.
+- **All three EF Core 11 projects load and analyze completely.** Jellyfin's solution file is now `Jellyfin.slnx`.
+- **eShop fell from 16 findings to 11, because eShop changed.** `DeleteItemById` and the two `Find` calls in event handlers (3 `TP`) now use async methods, and the card-type query and its seeding (2 `acceptable`) are gone.
+- **Jellyfin fell from 50 findings to 45, because Jellyfin changed.**
+  - The five `MediaSegment` findings (`TP`) are gone: the table now has an index that starts with `ItemId`.
+  - A substring search in `SqlSearchProvider` is gone. It's counted as a removed `TP`. That verdict is inferred from the earlier totals, because the per-finding triage files aren't kept in the repository.
+  - Two `MigrateRatingLevels` filters (`acceptable`) are gone. Two migration routines have a new EFD005 finding each, both `acceptable`, because they run once.
+- **One new false positive, in EFD001.** Jellyfin's `DisplayPreferencesManager` retries a save with `for (var attempt = 1; ; attempt++)`. The loop is bounded by the `catch` filter, `when (attempt < MaxSaveAttempts)`, and not by its condition, so the retry-loop check misses it. EFD001 is at 94% detection precision. The fix is on the roadmap.
+- **jt-cleanarch is analyzed for the first time.** It needs a .NET SDK of 10.0.401 or later. It has 2 findings, both `acceptable`: a query that returns all to-do lists, and a synchronous `Any()` in the seeding code.

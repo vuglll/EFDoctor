@@ -4,7 +4,7 @@ Thanks for helping. EFDoctor's value is precision: a finding should be right, ex
 
 ## Setup
 
-You need the .NET 10 SDK. For spec work, you also need the [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI.
+You need the .NET 10 SDK. The .NET 11 SDK is optional, for [testing against EF Core 11](docs/development.md#test-with-net-11-and-ef-core-11). For spec work, you also need the [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI.
 
 ```bash
 dotnet restore EFDoctor.sln
@@ -15,7 +15,7 @@ npm install -g @fission-ai/openspec@latest
 openspec list --specs
 ```
 
-The build treats warnings as errors. Run the full suite before opening a pull request; continuous integration runs the same commands.
+The build treats warnings as errors. Run the full suite before opening a pull request; continuous integration runs the same commands, and runs them again with .NET 11 and EF Core 11.
 
 ## How changes are made
 

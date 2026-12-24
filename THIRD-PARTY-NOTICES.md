@@ -6,13 +6,13 @@ The EFDoctor tool package redistributes the following components. Each is licens
 
 | Component | Version | Copyright | Source |
 |---|---|---|---|
-| Microsoft.CodeAnalysis.Common, .CSharp, .Workspaces.Common, .CSharp.Workspaces, .Workspaces.MSBuild (including the bundled BuildHost) | 5.9.0 | © Microsoft Corporation | https://github.com/dotnet/roslyn |
+| Microsoft.CodeAnalysis.Common, .CSharp, .Workspaces.Common, .CSharp.Workspaces, .Workspaces.MSBuild (including the bundled BuildHost) | 5.12.0 | © Microsoft Corporation | https://github.com/dotnet/roslyn |
 | Microsoft.Build.Locator | 1.11.2 | © Microsoft Corporation | https://github.com/microsoft/MSBuildLocator |
 | Microsoft.VisualStudio.SolutionPersistence | 1.0.52 | © Microsoft Corporation | https://github.com/microsoft/vs-solutionpersistence |
-| Microsoft.Extensions.DependencyInjection, .DependencyInjection.Abstractions, .Logging, .Logging.Abstractions, .Options, .Primitives | 10.0.1 | © Microsoft Corporation | https://github.com/dotnet/runtime |
-| System.Composition (AttributedModel, Convention, Hosting, Runtime, TypedParts) | 10.0.1 | © Microsoft Corporation | https://github.com/dotnet/runtime |
+| Microsoft.Extensions.DependencyInjection, .DependencyInjection.Abstractions, .Logging, .Logging.Abstractions, .Options, .Primitives | 10.0.10 | © Microsoft Corporation | https://github.com/dotnet/runtime |
+| System.Composition (AttributedModel, Convention, Hosting, Runtime, TypedParts) | 10.0.10 | © Microsoft Corporation | https://github.com/dotnet/runtime |
 | Humanizer.Core | 2.14.1 | © .NET Foundation and Contributors | https://github.com/Humanizr/Humanizer |
-| .NET Framework BuildHost support libraries: Microsoft.Bcl.AsyncInterfaces, Microsoft.IO.Redist, System.Buffers, System.IO.Pipelines, System.Memory, System.Numerics.Vectors, System.Runtime.CompilerServices.Unsafe, System.Text.Encodings.Web, System.Text.Json, System.Threading.Tasks.Extensions | as bundled with Roslyn 5.9.0 | © Microsoft Corporation | https://github.com/dotnet/runtime |
+| .NET Framework BuildHost support libraries: Microsoft.Bcl.AsyncInterfaces, Microsoft.IO.Redist, System.Buffers, System.IO.Pipelines, System.Memory, System.Numerics.Vectors, System.Runtime.CompilerServices.Unsafe, System.Text.Encodings.Web, System.Text.Json, System.Threading.Tasks.Extensions | as bundled with Roslyn 5.12.0 | © Microsoft Corporation | https://github.com/dotnet/runtime |
 
 ## MIT License
 

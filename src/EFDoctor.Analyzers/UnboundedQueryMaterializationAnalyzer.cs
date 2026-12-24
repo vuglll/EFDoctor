@@ -115,6 +115,7 @@ public sealed class UnboundedQueryMaterializationAnalyzer : DiagnosticAnalyzer
                 materializer,
                 asynchronous,
                 enumerable,
+                efExtensions,
                 queryAnalysis,
                 out _))
         {

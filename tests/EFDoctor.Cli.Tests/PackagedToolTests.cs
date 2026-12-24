@@ -12,52 +12,11 @@ public sealed class PackagedToolTests
     {
         var root = RepositoryRoot();
         var workDirectory = Path.Combine(Path.GetTempPath(), $"efdoctor-pack-{Guid.NewGuid():N}");
-        var packageDirectory = Path.Combine(workDirectory, "packages");
-        var toolDirectory = Path.Combine(workDirectory, "tools");
-        Directory.CreateDirectory(packageDirectory);
+        Directory.CreateDirectory(workDirectory);
 
         try
         {
-            // Pack the CLI that the test run already built, in the same configuration.
-            var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                ? "Release"
-                : "Debug";
-            var pack = await RunAsync(
-                "dotnet",
-                root,
-                "pack", Path.Combine(root, "src", "EFDoctor.Cli", "EFDoctor.Cli.csproj"),
-                "--no-build", "--configuration", configuration, "--output", packageDirectory);
-            Assert.True(pack.ExitCode == 0, pack.StandardOutput + pack.StandardError);
-
-            var package = Assert.Single(Directory.GetFiles(packageDirectory, "*.nupkg"));
-            Assert.Single(Directory.GetFiles(packageDirectory, "*.snupkg"));
-            AssertPackageContents(package);
-
-            // Install from an isolated source and package cache so the test makes no network
-            // calls and never reuses a stale cached copy of the same version.
-            var nugetConfig = Path.Combine(workDirectory, "nuget.config");
-            await File.WriteAllTextAsync(nugetConfig, $"""
-                <?xml version="1.0" encoding="utf-8"?>
-                <configuration>
-                  <config>
-                    <add key="globalPackagesFolder" value="{Path.Combine(workDirectory, "cache")}" />
-                  </config>
-                  <packageSources>
-                    <clear />
-                    <add key="local" value="{packageDirectory}" />
-                  </packageSources>
-                </configuration>
-                """);
-            var install = await RunAsync(
-                "dotnet",
-                workDirectory,
-                "tool", "install", "EFDoctor",
-                "--tool-path", toolDirectory,
-                "--configfile", nugetConfig,
-                "--version", ToolInfo.Version);
-            Assert.True(install.ExitCode == 0, install.StandardOutput + install.StandardError);
-
-            var command = Path.Combine(toolDirectory, OperatingSystem.IsWindows() ? "efdoctor.exe" : "efdoctor");
+            var command = await PackAndInstallAsync(root, workDirectory);
             var version = await RunAsync(command, workDirectory, "--version");
             Assert.Equal(0, version.ExitCode);
             Assert.Equal(ToolInfo.Version, version.StandardOutput.Trim());
@@ -75,6 +34,85 @@ public sealed class PackagedToolTests
         {
             Directory.Delete(workDirectory, recursive: true);
         }
+    }
+
+    [Net11Fact]
+    [Trait("Spec", "cli-workspace-loading/Tool on the .NET 11 runtime")]
+    public async Task PackedToolGivesTheSameResultOnTheNet11Runtime()
+    {
+        var root = RepositoryRoot();
+        var workDirectory = Path.Combine(Path.GetTempPath(), $"efdoctor-net11-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(workDirectory);
+
+        try
+        {
+            var command = await PackAndInstallAsync(root, workDirectory);
+            var sample = Path.Combine(root, "tests", "Fixtures", "Workspace.Net11", "Workspace.Net11.csproj");
+            string[] arguments = ["analyze", sample, "--format", "json", "--quiet"];
+            var onNet10 = await RunAsync(command, workDirectory, arguments);
+
+            // The tool rolls forward by itself only when the .NET 10 runtime is missing.
+            var rollForward = new Dictionary<string, string> { ["DOTNET_ROLL_FORWARD"] = "LatestMajor", ["COREHOST_TRACE"] = "1", ["COREHOST_TRACE_VERBOSITY"] = "4", ["COREHOST_TRACEFILE"] = Path.Combine(workDirectory, "host.log") };
+            var onNet11 = await RunAsync(command, workDirectory, rollForward, arguments);
+
+            Assert.Matches(@"Microsoft\.NETCore\.App[/\\]11\.", await File.ReadAllTextAsync(Path.Combine(workDirectory, "host.log")));
+            Assert.Equal(1, onNet11.ExitCode);
+            Assert.Empty(onNet11.StandardError);
+            Assert.Equal(onNet10.ExitCode, onNet11.ExitCode);
+            Assert.Equal(onNet10.StandardOutput, onNet11.StandardOutput);
+        }
+        finally
+        {
+            Directory.Delete(workDirectory, recursive: true);
+        }
+    }
+
+    private static async Task<string> PackAndInstallAsync(string root, string workDirectory)
+    {
+        var packageDirectory = Path.Combine(workDirectory, "packages");
+        var toolDirectory = Path.Combine(workDirectory, "tools");
+        Directory.CreateDirectory(packageDirectory);
+
+        // Pack the CLI that the test run already built, in the same configuration.
+        var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+            ? "Release"
+            : "Debug";
+        var pack = await RunAsync(
+            "dotnet",
+            root,
+            "pack", Path.Combine(root, "src", "EFDoctor.Cli", "EFDoctor.Cli.csproj"),
+            "--no-build", "--configuration", configuration, "--output", packageDirectory);
+        Assert.True(pack.ExitCode == 0, pack.StandardOutput + pack.StandardError);
+
+        var package = Assert.Single(Directory.GetFiles(packageDirectory, "*.nupkg"));
+        Assert.Single(Directory.GetFiles(packageDirectory, "*.snupkg"));
+        AssertPackageContents(package);
+
+        // Install from an isolated source and package cache so the test makes no network
+        // calls and never reuses a stale cached copy of the same version.
+        var nugetConfig = Path.Combine(workDirectory, "nuget.config");
+        await File.WriteAllTextAsync(nugetConfig, $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <config>
+                <add key="globalPackagesFolder" value="{Path.Combine(workDirectory, "cache")}" />
+              </config>
+              <packageSources>
+                <clear />
+                <add key="local" value="{packageDirectory}" />
+              </packageSources>
+            </configuration>
+            """);
+        var install = await RunAsync(
+            "dotnet",
+            workDirectory,
+            "tool", "install", "EFDoctor",
+            "--tool-path", toolDirectory,
+            "--configfile", nugetConfig,
+            "--version", ToolInfo.Version);
+        Assert.True(install.ExitCode == 0, install.StandardOutput + install.StandardError);
+
+        return Path.Combine(toolDirectory, OperatingSystem.IsWindows() ? "efdoctor.exe" : "efdoctor");
     }
 
     private static void AssertPackageContents(string packagePath)
@@ -125,7 +163,10 @@ public sealed class PackagedToolTests
             static packageType => packageType.Attribute("name")?.Value == "DotnetTool");
     }
 
-    private static async Task<ProcessResult> RunAsync(string fileName, string workingDirectory, params string[] arguments)
+    private static Task<ProcessResult> RunAsync(string fileName, string workingDirectory, params string[] arguments) =>
+        RunAsync(fileName, workingDirectory, new Dictionary<string, string>(), arguments);
+
+    private static async Task<ProcessResult> RunAsync(string fileName, string workingDirectory, Dictionary<string, string> environment, string[] arguments)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -148,6 +189,11 @@ public sealed class PackagedToolTests
         // output to the end would wait for their 15-minute idle timeout.
         startInfo.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         startInfo.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        foreach (var variable in environment)
+        {
+            startInfo.Environment[variable.Key] = variable.Value;
+        }
+
         using var process = Process.Start(startInfo) ?? throw new InvalidOperationException($"Could not start '{fileName}'.");
         var standardOutput = process.StandardOutput.ReadToEndAsync();
         var standardError = process.StandardError.ReadToEndAsync();
