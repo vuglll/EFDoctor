@@ -108,6 +108,14 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
                 });
             foreach (var candidate in queries)
             {
+                // A property nested in a complex type can show that the query is indexed. It's never
+                // reported: before EF Core 11, such a property can't have an index.
+                var ownColumns = candidate.Columns.Where(static column => IsOwnColumn(column)).ToList();
+                if (ownColumns.Count == 0)
+                {
+                    continue;
+                }
+
                 var entityName = candidate.Entity.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
                 foreach (var (snapshotName, entities) in allSnapshots)
                 {
@@ -116,13 +124,13 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
                         continue;
                     }
 
-                    if (candidate.Columns.Any(column => leading.Contains(column.Property.Name)))
+                    if (candidate.Columns.Any(column => leading.Contains(GetPath(column))))
                     {
                         break;
                     }
 
-                    var first = candidate.Columns[0];
-                    var filters = string.Join(", ", candidate.Columns.Select(static column => column.Property.Name).Distinct(StringComparer.Ordinal));
+                    var first = ownColumns[0];
+                    var filters = string.Join(", ", ownColumns.Select(static column => column.Property.Name).Distinct(StringComparer.Ordinal));
                     var indexed = leading.Count == 0 ? "none" : string.Join(", ", leading.OrderBy(static name => name, StringComparer.Ordinal));
                     var properties = ImmutableDictionary<string, string?>.Empty
                         .Add(DiagnosticPropertyNames.Confidence, Confidence)
@@ -163,7 +171,7 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
     }
 
     // The columns of the top-level `&&` terms that an index could seek: equality, range, prefix,
-    // and collection membership on a property read directly from the entity parameter.
+    // and collection membership on a property of the entity, or of a complex type in it.
     private static void CollectFilterColumns(IOperation expression, IParameterSymbol entity, List<IPropertyReferenceOperation> columns)
     {
         expression = EfQueryOperationAnalysis.Unwrap(expression);
@@ -224,9 +232,8 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
     {
         column = null!;
         operation = EfQueryOperationAnalysis.Unwrap(operation);
-        if (operation is not IPropertyReferenceOperation { Instance: { } instance, Property: { IsStatic: false } property } reference
-            || EfQueryOperationAnalysis.Unwrap(instance) is not IParameterReferenceOperation parameter
-            || !SymbolEqualityComparer.Default.Equals(parameter.Parameter, entity)
+        if (operation is not IPropertyReferenceOperation { Property: { IsStatic: false } property } reference
+            || !IsReadFrom(reference, entity)
             || !EfQueryOperationAnalysis.IsSimpleMappedProperty(property)
             || UnwrapNullable(property.Type).SpecialType == SpecialType.System_Boolean)
         {
@@ -236,6 +243,28 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
         column = reference;
         return true;
     }
+
+    // `o.Email` or `o.Address.PostalCode`: a chain of instance properties that starts at the entity.
+    private static bool IsReadFrom(IPropertyReferenceOperation column, IParameterSymbol entity)
+    {
+        IOperation current = column;
+        while (current is IPropertyReferenceOperation { Instance: { } instance })
+        {
+            current = EfQueryOperationAnalysis.Unwrap(instance);
+        }
+
+        return current is IParameterReferenceOperation parameter && SymbolEqualityComparer.Default.Equals(parameter.Parameter, entity);
+    }
+
+    private static bool IsOwnColumn(IPropertyReferenceOperation column) =>
+        EfQueryOperationAnalysis.Unwrap(column.Instance!) is IParameterReferenceOperation;
+
+    // The name EF Core gives the property in an index: `Email`, or `Address.PostalCode`. A path
+    // through a navigation has the same form, but no index is named that way.
+    private static string GetPath(IPropertyReferenceOperation column) =>
+        column.Instance is { } instance && EfQueryOperationAnalysis.Unwrap(instance) is IPropertyReferenceOperation parent
+            ? GetPath(parent) + "." + column.Property.Name
+            : column.Property.Name;
 
     private static ITypeSymbol UnwrapNullable(ITypeSymbol type) =>
         type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;

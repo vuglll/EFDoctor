@@ -4,7 +4,7 @@
     {
       "name": "eshop",
       "repository": "https://github.com/dotnet/eShop",
-      "commit": "b4a40872005d4bb29e5b1fa1ff7e244143d39215",
+      "commit": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
       "target": "eShop.slnx",
       "kind": "reference app"
     },
@@ -18,15 +18,15 @@
     {
       "name": "ardalis-cleanarch",
       "repository": "https://github.com/ardalis/CleanArchitecture",
-      "commit": "e7c79be54ba0b001a5b332c1efe935f520b9db4b",
+      "commit": "871e44bb1733ccd087d1ae4d825d1894ab326b09",
       "target": "Clean.Architecture.slnx",
       "kind": "template"
     },
     {
       "name": "jellyfin",
       "repository": "https://github.com/jellyfin/jellyfin",
-      "commit": "208c278b75abd897aefa1e1175126eac5e4dbfaa",
-      "target": "Jellyfin.sln",
+      "commit": "ca053075f5bf602423a17c5a3ee2127cd4e23ea2",
+      "target": "Jellyfin.slnx",
       "kind": "application"
     },
     {

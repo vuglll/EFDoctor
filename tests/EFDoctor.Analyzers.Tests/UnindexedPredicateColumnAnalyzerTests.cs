@@ -217,6 +217,59 @@ public sealed class UnindexedPredicateColumnAnalyzerTests
             analyzer: new UnindexedPredicateColumnAnalyzer(),
             diagnosticId: UnindexedPredicateColumnAnalyzer.DiagnosticId);
 
+    // The index is written as EF Core 11 writes it in a generated snapshot.
+    [Theory]
+    [Trait("Spec", "efd036-unindexed-predicate-column/Indexed complex-type property")]
+    [Trait("Spec", "efd036-unindexed-predicate-column/Unindexed complex-type property")]
+    [Trait("Spec", "efd036-unindexed-predicate-column/Index does not start with the nested property")]
+    [InlineData("\"Address.PostalCode\"", "c.Name == value && c.Address.PostalCode == value", null)]
+    [InlineData("\"Address.PostalCode\"", "c.Address.PostalCode == value && c.Name == value", null)]
+    [InlineData("\"Address.PostalCode\"", "c.Address.City == value", null)]
+    [InlineData("\"Address.PostalCode\"", "c.Address.City == value && c.Name == value", "c.Name")]
+    [InlineData("\"Region\", \"Address.PostalCode\"", "c.Name == value && c.Address.PostalCode == value", "c.Name")]
+    [InlineData("\"PostalCode\"", "c.Name == value && c.Address.PostalCode == value", "c.Name")]
+    public async Task ComplexTypePathCanLeadAnIndex(string index, string predicate, string? reported)
+    {
+        var source = $$"""
+            using System.Linq;
+            using Microsoft.EntityFrameworkCore;
+            using Microsoft.EntityFrameworkCore.Infrastructure;
+
+            sealed class Address { public string City { get; set; } = ""; public string PostalCode { get; set; } = ""; }
+            sealed class Client { public int Id { get; set; } public string Name { get; set; } = ""; public string Region { get; set; } = ""; public Address Address { get; set; } = new(); }
+            sealed class CrmContext : DbContext { public DbSet<Client> Clients => Set<Client>(); }
+
+            [DbContext(typeof(CrmContext))]
+            sealed class CrmContextModelSnapshot : ModelSnapshot
+            {
+                protected override void BuildModel(ModelBuilder modelBuilder)
+                {
+                    modelBuilder.Entity("Client", b =>
+                    {
+                        b.HasKey("Id");
+                        b.HasIndex({{index}});
+                    });
+                }
+            }
+
+            static class Subject
+            {
+                static object Run(CrmContext db, string value) => db.Clients.Where(c => {{predicate}}).ToList();
+            }
+            """;
+
+        var diagnostics = await AnalyzeAsync(source);
+
+        if (reported is null)
+        {
+            Assert.Empty(diagnostics);
+            return;
+        }
+
+        var span = Assert.Single(diagnostics).Location.SourceSpan;
+        Assert.Equal(reported, source.Substring(span.Start, span.Length));
+    }
+
     private static Task<ImmutableArray<Diagnostic>> AnalyzeAsync(string source) =>
         AnalyzerTestHarness.AnalyzeAsync(
             source,

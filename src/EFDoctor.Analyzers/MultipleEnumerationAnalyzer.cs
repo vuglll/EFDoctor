@@ -123,7 +123,7 @@ public sealed class MultipleEnumerationAnalyzer : DiagnosticAnalyzer
                     AddExecution(executions, loopLocal, operation);
                 }
                 else if (operation is IInvocationOperation invocation
-                    && IsTerminal(invocation)
+                    && (IsTerminal(invocation) || EfKeyedElementOperators.IsMatch(invocation, efExtensions))
                     && !HasPredicate(invocation)
                     && TryGetLocal(EfQueryOperationAnalysis.GetInvocationSource(invocation), out var sourceLocal)
                     && candidates.ContainsKey(sourceLocal))

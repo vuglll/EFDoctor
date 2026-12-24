@@ -67,3 +67,14 @@ EFD024 SHALL use standard Roslyn suppression, and flow through the existing CLI,
 #### Scenario: Console and JSON reporting
 - **WHEN** a CLI scan of the EFD024 fixture project runs in console and JSON modes
 - **THEN** both outputs contain only the expected unsuppressed EFD024 findings, with exact locations, JSON schema version `1`, and exit code `1`
+
+### Requirement: Recognize an entity loaded with MinBy or MaxBy
+EFD024 SHALL treat `MinBy` and `MaxBy`, and their awaited async forms, as single-entity loads, like `First`. It SHALL do so only when the project's EF Core provides `MaxByAsync`, and SHALL NOT do so for an overload that takes a comparer.
+
+#### Scenario: Include filtered after MaxByAsync
+- **WHEN** `var blog = await db.Blogs.Include(b => b.Posts).MaxByAsync(b => b.Rating);` and the method only reads `blog.Posts.Where(p => p.Published)`
+- **THEN** EFD024 reports the `Include`
+
+#### Scenario: MaxBy with a comparer
+- **WHEN** the entity is loaded with a `MaxBy` overload that takes a comparer
+- **THEN** EFD024 does not report

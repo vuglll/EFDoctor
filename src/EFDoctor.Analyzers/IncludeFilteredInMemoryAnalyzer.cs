@@ -256,7 +256,7 @@ public sealed class IncludeFilteredInMemoryAnalyzer : DiagnosticAnalyzer
         }
 
         isList = name is "ToList" or "ToArray";
-        if ((!isList && !SingleTerminals.Contains(name))
+        if ((!isList && !SingleTerminals.Contains(name) && !EfKeyedElementOperators.IsMatch(invocation, efExtensions))
             || EfQueryOperationAnalysis.GetInvocationSource(invocation) is not { } source
             || !EfQueryOperationAnalysis.TryAnalyzeSource(source, queryable, dbSet, dbContext, efExtensions, out _))
         {

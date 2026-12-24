@@ -15,6 +15,19 @@ dotnet test EFDoctor.sln --no-restore
 
 The analyzer project targets `netstandard2.0` and compiles against Roslyn 4.8, so that the .NET 8 SDK compiler and later can load the `EFDoctor.Analyzers` package. Don't use a Roslyn API newer than 4.8 in an analyzer; `RepositoryConsistencyTests` checks the reference. The CLI, shared contracts, fixtures, and tests target `net10.0`.
 
+### Test with .NET 11 and EF Core 11
+
+EF Core 11 needs `net11.0`, so testing against it is optional and takes the .NET 11 SDK next to the .NET 10 SDK. Set the environment variable `EFDoctorTestNet11` to `true` before you restore, build, and test:
+
+```bash
+export EFDoctorTestNet11=true
+dotnet restore EFDoctor.sln
+dotnet build EFDoctor.sln --no-restore
+dotnet test EFDoctor.sln --no-restore
+```
+
+The analyzer tests then run twice, on `net10.0` with EF Core 10 and on `net11.0` with EF Core 11, and the CLI tests include those that need the .NET 11 SDK. Without the variable, those CLI tests are skipped. CI always runs both.
+
 ## Run from source
 
 Analyze an SDK-style C# project:
@@ -111,5 +124,6 @@ Each rule was delivered as its own OpenSpec change, archived under `openspec/cha
 38. `add-code-fix-efd002` added EFD002's fix, which replaces an inline count comparison with `Any` or `!Any`.
 39. `add-code-fix-efd019` added EFD019's fix, which drops the materialization and moves the reducer into the query.
 40. `add-code-fix-efd010` added EFD010's fix, which awaits the async counterpart and passes a token in scope. With it, the code fixes planned for 0.6.0 are complete.
+41. `support-dotnet-11-ef-core-11` tests both packages with the .NET 11 SDK and EF Core 11, updated the CLI's Roslyn for C# 15, and taught the rules EF Core 11's `MinBy` and `MaxBy` and its indexes on complex-type properties.
 
 The current behavior contract for every rule and for the CLI lives in `openspec/specs/`. The remaining candidate rules and their priorities are in the [roadmap](roadmap.md).

@@ -12,7 +12,7 @@ EFDoctor loads your solution with Roslyn and reports a small number of evidence-
 dotnet tool install --global EFDoctor
 ```
 
-EFDoctor needs the .NET 10 runtime or later, and a .NET SDK that can build the project you analyze.
+EFDoctor needs the .NET 10 runtime or later, and a .NET SDK that can build the project you analyze. It's tested with EF Core 10 and EF Core 11.
 
 ## Run
 

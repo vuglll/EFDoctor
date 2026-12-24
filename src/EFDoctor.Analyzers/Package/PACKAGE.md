@@ -28,7 +28,7 @@ Or once for every project, with central package management:
 </ItemGroup>
 ```
 
-The analyzers need the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later. The project can target any framework.
+The analyzers need the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later. The project can target any framework. The rules are tested with EF Core 10 and EF Core 11.
 
 ## Severities
 

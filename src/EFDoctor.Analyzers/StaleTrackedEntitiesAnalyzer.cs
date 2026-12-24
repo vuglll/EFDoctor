@@ -234,7 +234,7 @@ public sealed class StaleTrackedEntitiesAnalyzer : DiagnosticAnalyzer
             }
 
             var source = EfQueryOperationAnalysis.GetInvocationSource(candidate);
-            return LoadTerminals.Contains(name)
+            return (LoadTerminals.Contains(name) || EfKeyedElementOperators.IsMatch(candidate, _symbols.EfExtensions))
                 && source is not null
                 && TryGetQueryTarget(source, out entity, out contextKey, out _, out var elementType, out var tracked)
                 && tracked

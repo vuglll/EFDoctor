@@ -124,9 +124,11 @@ public sealed class RepositoryConsistencyTests
         {
             // A fixture that marks itself as a test project stays out of the solution, because the
             // solution-wide `dotnet test` run would otherwise try to execute it as a test assembly.
+            // The .NET 11 fixtures stay out too, because the solution must build with the .NET 10 SDK.
             var relative = Path.GetRelativePath(Root, project).Replace('\\', '/');
             if (!relative.Contains("/bin/", StringComparison.Ordinal)
                 && !relative.Contains("/obj/", StringComparison.Ordinal)
+                && !relative.StartsWith("tests/Fixtures/Workspace.Net11", StringComparison.Ordinal)
                 && !File.ReadAllText(project).Contains("<IsTestProject>true</IsTestProject>", StringComparison.OrdinalIgnoreCase)
                 && !solution.Contains(relative, StringComparison.Ordinal))
             {
