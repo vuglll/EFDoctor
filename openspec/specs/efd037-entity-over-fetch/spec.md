@@ -15,8 +15,10 @@ The supported uses of the local are:
 - the source of `Enumerable.Any`, `All`, `Count`, `Sum`, `Min`, `Max`, or `Average` with a one-parameter lambda;
 - the source of `Enumerable.Any` or `Enumerable.Count` with no lambda, or the instance of `List<T>.Count` or an array's `Length`;
 - an index read that is itself the instance of a property read.
+- the source of `Enumerable.Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `ThenByDescending`, `Skip`, or `Take`, when each lambda argument has one parameter, no argument is another delegate, and the operator's result is itself a supported use;
+- the source of `Enumerable.First`, `FirstOrDefault`, `Single`, `SingleOrDefault`, `Last`, or `LastOrDefault`, under the same lambda conditions, when the returned element is the instance of a counted-property read, or initializes a local whose every reference is.
 
-An element is a `foreach` loop variable, a lambda parameter, or an indexed value of the local.
+An element is a `foreach` loop variable, a lambda parameter, an indexed value of the local, or the result of an element operator above.
 
 #### Scenario: Result projected in memory
 - **WHEN** `var orders = await db.Orders.Where(o => o.CustomerId == id).ToListAsync();` is followed only by `orders.Select(o => new OrderSummary(o.Id, o.Total))`, and `Order` has eight counted properties
@@ -45,6 +47,10 @@ An element is a `foreach` loop variable, a lambda parameter, or an indexed value
 #### Scenario: Query composed through a local
 - **WHEN** the query is held in a statically determined `IQueryable` local before it is materialized into the result local
 - **THEN** EFD037 reports the materializer
+
+#### Scenario: Result filtered, ordered, or reduced to one element
+- **WHEN** `var orders = db.Orders.ToList();` is used only as `orders.Where(o => o.Total > 10).Select(o => o.Id)`, `orders.OrderBy(o => o.Total).Take(5).Select(o => o.Id)`, or `orders.First(o => o.Id == id).Total`
+- **THEN** EFD037 reports the materializer, counting the properties read in the operators' lambdas
 
 ### Requirement: Count mapped scalar properties and apply a threshold
 The counted properties of an entity SHALL be its public instance auto-properties that have a getter and a setter, are declared on the entity type or a base type, carry no `NotMapped` attribute, and have a scalar type: a primitive, `string`, `decimal`, `DateTime`, `DateTimeOffset`, `TimeSpan`, `DateOnly`, `TimeOnly`, `Guid`, an enum, `byte[]`, or a nullable form of one. EFD037 SHALL report only when the method reads at least one counted property, at most half of them, and leaves at least four unread.
@@ -93,7 +99,7 @@ EFD037 MUST NOT report when any reference to the local or to an element is outsi
 - **THEN** EFD037 does not report
 
 #### Scenario: Unsupported use of the local
-- **WHEN** the local is used by an operator that returns entities, such as `Where`, `OrderBy`, or `First`, or is reassigned
+- **WHEN** the local is reassigned, or a `Where`, ordering, paging, or element operator's result is returned, materialized again, passed on, or used outside the supported uses, or the operator is given a delegate rather than a lambda
 - **THEN** EFD037 does not report
 
 #### Scenario: Query already shaped

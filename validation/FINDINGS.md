@@ -468,3 +468,61 @@ EFD001 no longer treats a bounded retry loop around one save as a per-item loop.
 
 The corpus was run on `dev` and on the change, and the two reports were compared finding by finding. The only difference is the ErsatzTV false positive in `MediaSourceRepository`, `while (!success && attempts < 3)` around `SaveChangesAsync`, which is gone. EFD001 is now 1 TP, 16 `acceptable`, and 0 FP. `SUMMARY.md`'s EFD001 and ErsatzTV rows were updated by hand.
 
+## EFD036 across projects (`improve-efd036-cross-project-snapshot`)
+
+The CLI now passes each project the model snapshots of the other projects in the scan, so EFD036 can judge queries in a data project against the snapshot in its migrations project. The corpus was run before and after, and the reports were compared finding by finding. Only EFD036 changed: 128 new findings, none removed.
+
+| Project | New EFD036 | Snapshot |
+|---|---:|---|
+| Kavita | 77 | `DataContextModelSnapshot`, for queries in `Kavita.Server` and `Kavita.Services` |
+| Bitwarden | 23 | `DatabaseContextModelSnapshot`, in each provider's migrations project |
+| Jellyfin | 15 | `JellyfinDbModelSnapshot` |
+| ErsatzTV | 12 | `TvContextModelSnapshot` |
+| eShop | 1 | `CatalogContextModelSnapshot`, for the shared integration-event log |
+
+- **Spot-checked, not fully triaged.** 16 findings sampled across the five projects all have the rule's shape, and none is a false positive. They're filters on `Name`, `Type`, `Role`, `Format`, or `Client` columns, and a column that is only the second column of a composite index. They are `TODO` in `SUMMARY.md` until they're triaged one by one. EFD036 is advisory, so they don't count toward the precision gate.
+- **Provider snapshots agree.** Bitwarden keeps one snapshot per database provider, all named `DatabaseContextModelSnapshot`. For the sampled `ClientOrganizationMigrationRecord` filter on `OrganizationId`, every provider's snapshot indexes only `(ProviderId, OrganizationId)`, so the column leads no index in any of them. A snapshot that doesn't map the entity is skipped, and the next one is tried.
+- **Expected acceptable share.** Many hits are in one-off code, such as Kavita's manual migrations, Jellyfin's migration routines, and Bitwarden's seeders. They'll triage as `acceptable`, as same-project EFD036 findings mostly did.
+
+## Composing helpers (`improve-query-chain-helper-methods`)
+
+The origin proof now follows a helper method in the same compilation that only composes its first `IQueryable<T>` parameter, such as Kavita's `WhereIf` and `RestrictAgainstAgeRestriction`. The corpus was run before and after, and the reports were compared finding by finding. **No finding changed.**
+
+- **Why none:** Kavita has 25 queries through those helpers whose chain also contains a candidate operator. The ones in `Kavita.Database` filter by list membership (`ids.Contains(x.Id)`), which isn't a finding. Most of the rest are in `Kavita.Services`, while the helpers are declared in `Kavita.Database`. A helper in another project isn't followed, because its body isn't in the compilation.
+- **Follow-up:** following a helper in a referenced project would need its source. The CLI could pass that the way it passes model snapshots.
+
+## EFD037 through operators (`improve-efd037-result-operators`)
+
+EFD037 now follows the result local through `Where`, orderings, `Skip`, and `Take`, and through the element `First`, `Single`, or `Last` returns. The corpus was run before and after, and the reports were compared finding by finding.
+
+- **22 new findings, all `acceptable`, none removed.** All are in Smartstore's installation seed data, `InvariantSeedData.Variants.cs`. It loads every value of a product attribute, then reads only the `Id` of the one that `First(…)` picks. The shape is right, but the code runs once at installation, like the six seed-data findings EFD037 already had.
+- No other project changed. Their results pass through these operators into something outside the supported reads, such as a returned list or a mapper.
+
+## Mapping projections and EFD033 (`improve-mapping-projections-and-efd033`)
+
+Mapster's `ProjectToType` is a projection, EFD017 reports includes before a mapping projection, and EFD033 follows one dependency. The corpus was run before and after, and the reports were compared finding by finding.
+
+- **8 new EFD017 findings, all `TP`, in Kavita.** Each is an `Include` before `ProjectTo<…Dto>`, which EF Core ignores. For example, `LibraryRepository.GetLibraryDtoByIdAsync` includes `Folders` and `LibraryFileTypes`, then projects to `LibraryDto`, as the round-2 notes first pointed out. The mapping loads the navigations it reads on its own, so the includes are dead code. EFD017 is now 17 of 17 `TP`.
+- **No EFD033 change.** eShop's `GracePeriodManagerService` takes `IGracePeriodOrdersRepository`, whose implementation uses an `NpgsqlDataSource`, not a `DbContext`, so it's correctly not reported. No corpus project uses Mapster.
+
+## EFD036 cross-project triage, and the `Equals` fix
+
+Every cross-project EFD036 finding is now triaged, and none is left `TODO`.
+
+- **A false-positive class, fixed.** EFD036 treated only `==` as an equality filter, so `pref.UserId.Equals(userId) && pref.Client == client` was judged on `Client` alone and reported, though `UserId` leads an index. This hit Jellyfin's display preferences, trickplay, attachment, and media-segment queries, and a Bitwarden auth-request and organization-user query: 12 false positives, now gone. `x.Column.Equals(value)` with one argument now counts as equality.
+- **The fix also found 13 more.** These are queries that filter only through `Equals`. The clearest are Jellyfin's `MediaSegment` lookups by `ItemId` (5), on a table whose snapshot has only the primary key, so every per-item segment read scans it. There's also Kavita's `MangaFile` lookup by `KoreaderHash`.
+- **Final verdicts for the 134 cross-project findings: 18 `TP`, 114 `acceptable`, 2 `debatable`, 0 `FP`.**
+  - **TP:**
+    - Bitwarden: grants by `SubjectId` (2), invoice items by `InvoiceId`, sponsorships by `OfferedToEmail`, transactions by gateway ID, organizations by SSO `Identifier`, and domains by `DomainName`.
+    - ErsatzTV: media files by path prefix, and Plex shows by `Key`.
+    - Skoruba: log cleanup by `TimeStamp` (2).
+    - eShop: pending event-log entries by `TransactionId`.
+    - Jellyfin and Kavita: the `ItemId` and `KoreaderHash` lookups above.
+  - **Debatable:** Bitwarden's purge of deleted ciphers by `DeletedDate`, a background job on a very large table, and Kavita's reading-session statistics by `StartTime`.
+  - **Acceptable:**
+    - one-off code: Kavita's 35 manual-migration history checks and other migrations, seeders, `DbInitializer`, and run-once cleaners;
+    - small configuration tables;
+    - low-cardinality enum and flag columns, where an index rarely helps;
+    - statistics aggregations.
+- Verdicts were given per entity and column, with the source line read for every TP and debatable finding.
+

@@ -180,7 +180,7 @@ public sealed class UntrackedChangeLostAnalyzer : DiagnosticAnalyzer
                 || !EfQueryOperationAnalysis.TryAnalyzeSource(source, _symbols.Queryable, _symbols.DbSet, _symbols.DbContext, _symbols.EfExtensions, out var analysis)
                 || !_identity.TryGetKey(_identity.ContextOfDbSet(analysis.Origin), out var loadKey, out _)
                 || !SymbolEqualityComparer.Default.Equals(loadKey, contextKey)
-                || analysis.Operations.Contains(EfQueryOperationAnalysis.ProjectToOperation))
+                || analysis.Operations.Any(EfQueryOperationAnalysis.IsMappingProjection))
             {
                 return false;
             }

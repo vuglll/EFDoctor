@@ -77,6 +77,17 @@ internal static class AnalyzerTestHarness
             }
         }
 
+        namespace Mapster
+        {
+            public sealed class TypeAdapterConfig { }
+
+            public static class Extensions
+            {
+                public static System.Linq.IQueryable<TDestination> ProjectToType<TDestination>(this System.Linq.IQueryable source, TypeAdapterConfig config = null) =>
+                    throw new System.NotSupportedException();
+            }
+        }
+
         namespace Unrelated
         {
             public static class Projections

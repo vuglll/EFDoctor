@@ -91,8 +91,11 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
             },
             OperationKind.Invocation);
 
+        var passedSnapshots = EfSnapshotIndexes.FromOptions(context.Options.AnalyzerConfigOptionsProvider.GlobalOptions).ToList();
         context.RegisterCompilationEndAction(endContext =>
         {
+            // This compilation's own snapshots first, then those the CLI passed from other projects.
+            var allSnapshots = snapshots.Concat(passedSnapshots).ToList();
             // The filters of one query combine: `Where(o => o.CustomerId == id).Where(o => o.Open)`
             // can seek the CustomerId index. Predicates traced to the same origin are one query,
             // judged on all their columns, and reported once, at the first predicate's column.
@@ -106,7 +109,7 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
             foreach (var candidate in queries)
             {
                 var entityName = candidate.Entity.ToDisplayString(SymbolDisplayFormat.CSharpErrorMessageFormat);
-                foreach (var (snapshotName, entities) in snapshots)
+                foreach (var (snapshotName, entities) in allSnapshots)
                 {
                     if (!TryGetLeadingColumns(entityName, entities, out var leading))
                     {
@@ -184,6 +187,13 @@ public sealed class UnindexedPredicateColumnAnalyzer : DiagnosticAnalyzer
                     columns.Add(right);
                 }
 
+                return;
+            // `o.CustomerId.Equals(id)` is an equality filter, as `o.CustomerId == id` is.
+            case IInvocationOperation { TargetMethod.Name: "Equals", TargetMethod.IsStatic: false, Instance: { } equalsInstance } equals
+                when equals.Arguments.Length == 1
+                    && TryGetColumn(equalsInstance, entity, out var equalsColumn)
+                    && !ReadsParameter(equals.Arguments[0].Value, entity):
+                columns.Add(equalsColumn);
                 return;
             case IInvocationOperation { TargetMethod.Name: "StartsWith", Instance: { } instance } startsWith
                 when startsWith.TargetMethod.ContainingType.SpecialType == SpecialType.System_String

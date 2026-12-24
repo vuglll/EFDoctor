@@ -1765,6 +1765,26 @@ public sealed class EndToEndTests
     }
 
     [Fact]
+    [Trait("Spec", "efd036-unindexed-predicate-column/Snapshot in another project of the scan")]
+    public async Task SnapshotInAnotherProjectReachesEfd036()
+    {
+        var fixtures = Path.Combine(RepositoryRoot(), "tests", "Fixtures");
+        var dataOnly = Path.Combine(fixtures, "Workspace.SnapshotData", "Workspace.SnapshotData.csproj");
+        var withMigrations = Path.Combine(fixtures, "Workspace.SnapshotMigrations", "Workspace.SnapshotMigrations.csproj");
+
+        var alone = await RunCliAsync("analyze", dataOnly, "--format", "json", "--quiet");
+        var together = await RunCliAsync("analyze", withMigrations, "--format", "json", "--quiet");
+
+        Assert.DoesNotContain("\"EFD036\"", alone.StandardOutput, StringComparison.Ordinal);
+        Assert.Empty(together.StandardError);
+        using var document = JsonDocument.Parse(together.StandardOutput);
+        var finding = Assert.Single(document.RootElement.GetProperty("findings").EnumerateArray(), static finding => finding.GetProperty("ruleId").GetString() == "EFD036");
+        Assert.EndsWith("Workspace.SnapshotData/ShopContext.cs", finding.GetProperty("sourceFile").GetString(), StringComparison.Ordinal);
+        Assert.Contains("[Email]", finding.GetProperty("evidence").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Model snapshot 'ShopContextModelSnapshot'", finding.GetProperty("evidence").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     [Trait("Spec", "cli-ef-resolution-check/Skipped test project is not checked")]
     public async Task SkippedUnrestoredTestProjectIsNotChecked()
     {

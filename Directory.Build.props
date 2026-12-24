@@ -17,7 +17,7 @@
   <!-- One version and one set of release notes for both packages: the EFDoctor tool and
        EFDoctor.Analyzers. -->
   <PropertyGroup Label="Release">
-    <Version>0.7.0</Version>
-    <PackageReleaseNotes>0.7.0: every rule built on the query-chain proof now follows AutoMapper ProjectTo, so queries projected to DTOs are analyzed. EFD001 no longer reports a save in a bounded retry loop, EFD006 honors a split mode written after ProjectTo, and the analyzers package adds a code fix for EFD026 that removes a redundant Update call. See CHANGELOG.md in the package.</PackageReleaseNotes>
+    <Version>0.8.0</Version>
+    <PackageReleaseNotes>0.8.0: the analyzers package adds a code fix for EFD004 that moves a Where, Select, OrderBy, Skip, or Take into the query. EFD036 reads model snapshots from other projects in a CLI scan and treats Equals as an equality filter. Rules that need only a query's origin follow composing helper methods, EFD037 follows results through more operators, Mapster ProjectToType is followed like AutoMapper ProjectTo, EFD017 reports includes before a mapping projection, and EFD033 looks one dependency deep. See CHANGELOG.md in the package.</PackageReleaseNotes>
   </PropertyGroup>
 </Project>

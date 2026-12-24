@@ -49,7 +49,7 @@ It needs the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later, and works
 
 - **Severities follow confidence.** High-confidence findings are warnings. Medium-confidence and advisory findings are suggestions, so they show in the IDE without failing a build. Change any of them in `.editorconfig`, such as `dotnet_diagnostic.EFD005.severity = warning`.
 - **Test projects are skipped.**
-- **Quick actions** fix EFD002 (`Count() > 0` to `Any()`), EFD010 (await the async counterpart), EFD019 (reduce in the query), EFD026 (remove a redundant `Update`), and EFD029 (`OrderBy` to `ThenBy`).
+- **Quick actions** fix EFD002 (`Count() > 0` to `Any()`), EFD004 (move a filter or projection before `ToList`), EFD010 (await the async counterpart), EFD019 (reduce in the query), EFD026 (remove a redundant `Update`), and EFD029 (`OrderBy` to `ThenBy`).
 
 The [usage guide](docs/usage.md#analyzer-package) covers severities, `.editorconfig`, suppression, and supported SDKs.
 

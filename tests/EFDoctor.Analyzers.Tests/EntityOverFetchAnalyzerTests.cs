@@ -33,6 +33,22 @@ public sealed class EntityOverFetchAnalyzerTests
         yield return Case("static async Task<object> Run(TestContext db, CancellationToken token) { var orders = await db.Orders.ToListAsync(token).ConfigureAwait(false); return orders.Count; }", expectedCount: 0);
     }
 
+    public static IEnumerable<object[]> OperatorCases()
+    {
+        yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Where(o => o.Total > 10).Select(o => o.Id).ToList(); }");
+        yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.OrderBy(o => o.Total).ThenBy(o => o.Id).Take(5).Select(o => o.Id).ToList(); }");
+        yield return Case("static void Run(TestContext db) { var orders = db.Orders.ToList(); foreach (var o in orders.Where(o => o.Total > 0)) { Console.WriteLine(o.Id); } }");
+        yield return Case("static object Run(TestContext db, int id) { var orders = db.Orders.ToList(); return orders.First(o => o.Id == id).Total; }");
+        yield return Case("static object Run(TestContext db, int id) { var orders = db.Orders.ToList(); var order = orders.Single(o => o.Id == id); return order.Total + order.Id; }");
+        yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Where(o => o.Notes != null).Select(o => o.Notes).ToList(); }", expectedCount: 1);
+        yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.First().Id; }");
+        // A use outside the closed list, or an element that escapes, keeps the rule silent.
+        yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Where(o => o.Total > 10).ToList(); }", expectedCount: 0);
+        yield return Case("static object Run(TestContext db, int id) { var orders = db.Orders.ToList(); return orders.First(o => o.Id == id); }", expectedCount: 0);
+        yield return Case("static object Run(TestContext db, Func<Order, bool> filter) { var orders = db.Orders.ToList(); return orders.Where(filter).Select(o => o.Id).ToList(); }", expectedCount: 0);
+        yield return Case("static object Run(TestContext db, int id) { var orders = db.Orders.ToList(); var order = orders.First(o => o.Id == id); Console.WriteLine(order); return order.Id; }", expectedCount: 0);
+    }
+
     public static IEnumerable<object[]> ReducerCases()
     {
         yield return Case("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Any(o => o.Total > 100); }");
@@ -94,9 +110,6 @@ public sealed class EntityOverFetchAnalyzerTests
 
     public static IEnumerable<object[]> UnsupportedUseCases()
     {
-        yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Where(o => o.Total > 0).Select(o => o.Id).ToList(); }");
-        yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.OrderBy(o => o.Total).Select(o => o.Id).ToList(); }");
-        yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.First().Id; }");
         yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.Select((o, index) => o.Id + index).ToList(); }");
         yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); orders = new List<Order>(); return orders.Select(o => o.Id).ToList(); }");
         yield return Silent("static object Run(TestContext db) { var orders = db.Orders.ToList(); return orders.ToDictionary(o => o.Id); }");
@@ -149,6 +162,11 @@ public sealed class EntityOverFetchAnalyzerTests
     [MemberData(nameof(MaterializerCases))]
     [Trait("Spec", "efd037-entity-over-fetch/Synchronous and array materializers")]
     public Task ReportsEveryMaterializer(string source, int expectedCount) => AssertCountAsync(source, expectedCount);
+
+    [Theory]
+    [MemberData(nameof(OperatorCases))]
+    [Trait("Spec", "efd037-entity-over-fetch/Result filtered, ordered, or reduced to one element")]
+    public Task FollowsTheResultThroughChainAndElementOperators(string source, int expectedCount) => AssertCountAsync(source, expectedCount);
 
     [Theory]
     [MemberData(nameof(ReducerCases))]

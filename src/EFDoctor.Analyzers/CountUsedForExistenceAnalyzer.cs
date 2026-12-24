@@ -195,7 +195,7 @@ public sealed class CountUsedForExistenceAnalyzer : DiagnosticAnalyzer
     // projected to the entity's own type, like `Select(e => e.Parent)`, keeps the element type
     // but can still be null while a row exists.
     private static bool IsProjection(string operation) =>
-        operation == EfQueryOperationAnalysis.ProjectToOperation
+        EfQueryOperationAnalysis.IsMappingProjection(operation)
         || operation.StartsWith("Queryable.", StringComparison.Ordinal)
         && !EfQueryOperationAnalysis.ElementPreservingQueryableMethods.Contains(operation.Substring("Queryable.".Length));
 

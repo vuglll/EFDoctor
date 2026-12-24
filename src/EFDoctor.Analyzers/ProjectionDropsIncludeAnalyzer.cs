@@ -72,6 +72,12 @@ public sealed class ProjectionDropsIncludeAnalyzer : DiagnosticAnalyzer
     private static void AnalyzeInvocation(OperationAnalysisContext context, QuerySymbols symbols)
     {
         var invocation = (IInvocationOperation)context.Operation;
+        if (EfQueryOperationAnalysis.TryGetProjectToSource(invocation, out var projected))
+        {
+            AnalyzeMappingProjection(context, invocation, projected, symbols);
+            return;
+        }
+
         var method = EfQueryOperationAnalysis.NormalizeMethod(invocation.TargetMethod);
         if (method.Name != "Select"
             || !SymbolEqualityComparer.Default.Equals(method.ContainingType.OriginalDefinition, symbols.Queryable))
@@ -119,6 +125,37 @@ public sealed class ProjectionDropsIncludeAnalyzer : DiagnosticAnalyzer
             .Add(DiagnosticPropertyNames.Evidence, evidence)
             .Add(DiagnosticPropertyNames.LikelyImpact, Impact)
             .Add(DiagnosticPropertyNames.SuggestedRemediation, remediation)
+            .Add(DiagnosticPropertyNames.DocumentationReference, DocumentationKey);
+
+        context.ReportDiagnostic(EfDiagnostic.Create(Rule, invocation.Syntax.GetLocation(), properties));
+    }
+
+    // A mapping library's projection, AutoMapper's `ProjectTo<T>` or Mapster's `ProjectToType<T>`,
+    // builds a `Select` into the destination type, so EF Core ignores every earlier include. It
+    // loads the navigations the mapping reads on its own. A destination of the source's own entity
+    // type is left alone.
+    private static void AnalyzeMappingProjection(OperationAnalysisContext context, IInvocationOperation invocation, IOperation source, QuerySymbols symbols)
+    {
+        var includes = new List<IncludePath>();
+        var destination = invocation.TargetMethod.TypeArguments.FirstOrDefault();
+        var element = (EfQueryOperationAnalysis.Unwrap(source).Type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault();
+        if (destination is null
+            || element is null
+            || SymbolEqualityComparer.Default.Equals(destination, element)
+            || !TryAnalyzeChain(source, symbols, includes, out var origin)
+            || includes.Count == 0)
+        {
+            return;
+        }
+
+        var paths = includes.Select(static include => include.Path).Distinct(StringComparer.Ordinal).ToArray();
+        var library = invocation.TargetMethod.Name == "ProjectToType" ? "Mapster ProjectToType" : "AutoMapper ProjectTo";
+        var evidence = $"The query is traced to DbSet origin '{origin.Syntax}' and resolved EF Core include path(s) {string.Join(", ", paths)} precede {library}<{destination.Name}>, which projects into '{destination.Name}'. EF Core ignores includes when the query ends in a projection, and the mapping loads the navigations it reads on its own.";
+        var properties = ImmutableDictionary<string, string?>.Empty
+            .Add(DiagnosticPropertyNames.Confidence, Confidence)
+            .Add(DiagnosticPropertyNames.Evidence, evidence)
+            .Add(DiagnosticPropertyNames.LikelyImpact, Impact)
+            .Add(DiagnosticPropertyNames.SuggestedRemediation, GeneralRemediation + EntityRemediation)
             .Add(DiagnosticPropertyNames.DocumentationReference, DocumentationKey);
 
         context.ReportDiagnostic(EfDiagnostic.Create(Rule, invocation.Syntax.GetLocation(), properties));

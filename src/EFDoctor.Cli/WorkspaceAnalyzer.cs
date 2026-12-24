@@ -87,6 +87,7 @@ public static class WorkspaceAnalyzer
         // when no analyzable C# compilation is available.
         var csharpProjects = solution.Projects.Where(static project => project.Language == LanguageNames.CSharp).ToList();
         var splitQueryByDefault = await ConfiguresSplitQueryAsync(csharpProjects, cancellationToken).ConfigureAwait(false);
+        var snapshotIndexes = await CollectSnapshotIndexesAsync(csharpProjects, cancellationToken).ConfigureAwait(false);
 
         var findings = new List<Finding>();
         var unanalyzableEfProjects = new List<string>();
@@ -130,7 +131,11 @@ public static class WorkspaceAnalyzer
 
             // The analyzers skip test projects on their own; an included one needs their opt-in.
             var analyzerOptions = new CompilationWithAnalyzersOptions(
-                CliAnalyzerOptions.For(project.AnalyzerOptions, optInTestProject: isTestProject, splitQueryByDefault),
+                CliAnalyzerOptions.For(
+                    project.AnalyzerOptions,
+                    optInTestProject: isTestProject,
+                    splitQueryByDefault,
+                    EfSnapshotIndexes.Join(snapshotIndexes.Where(pair => pair.Key != project.Id).SelectMany(static pair => pair.Value))),
                 onAnalyzerException: null,
                 concurrentAnalysis: true,
                 logAnalyzerExecutionTime: false,
@@ -182,6 +187,23 @@ public static class WorkspaceAnalyzer
     // A context is often configured in the host project and queried in another, which the
     // analyzers, seeing one compilation at a time, can't connect. Any project in the scan that
     // configures split queries by default counts for all of them.
+    // The model snapshots of every project, so EFD036 can join a query with the snapshot of the
+    // migrations project that maps its entities.
+    private static async Task<Dictionary<ProjectId, ImmutableArray<string>>> CollectSnapshotIndexesAsync(IEnumerable<Project> projects, CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<ProjectId, ImmutableArray<string>>();
+        foreach (var project in projects)
+        {
+            if (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false) is { } compilation
+                && EfSnapshotIndexes.Collect(compilation, cancellationToken) is { IsEmpty: false } entries)
+            {
+                result[project.Id] = entries;
+            }
+        }
+
+        return result;
+    }
+
     private static async Task<bool> ConfiguresSplitQueryAsync(IEnumerable<Project> projects, CancellationToken cancellationToken)
     {
         foreach (var document in projects.SelectMany(static project => project.Documents))

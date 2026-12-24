@@ -12,6 +12,7 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
     public const string DiagnosticId = "EFD033";
     public const string RuleTitle = "DbContext captured by a singleton";
     public const string Confidence = "high";
+    public const string TransitiveConfidence = "medium";
     public const string DocumentationKey = "EFD033";
     public const string Impact = "AddDbContext registers a DbContext as scoped. A singleton or hosted service that takes one captures a single instance for the application's lifetime. With scope validation, the default in Development, the host fails to start; in Production every request shares that DbContext, which is not thread-safe, so concurrent use throws \"A second operation was started on this context instance\", tracked entities go stale, and the change tracker grows without bound.";
     public const string Remediation = "Take IDbContextFactory<TContext> (registered with AddDbContextFactory) and create a short-lived context per operation, or take IServiceScopeFactory and resolve the context inside a scope per unit of work, or register the service as scoped if it doesn't need to be a singleton.";
@@ -78,7 +79,7 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        if (!TryFindCapture(invocation, dbContext, out var implementation, out var captured, out var how)
+        if (!TryFindCapture(invocation, dbContext, singletonContexts.Value, out var implementation, out var captured, out var how, out var transitive)
             || singletonContexts.Value.Contains(captured.Name))
         {
             return;
@@ -86,7 +87,7 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
 
         var evidence = $"'{invocation.Syntax}' registers '{implementation}' with a singleton lifetime, and {how}. AddDbContext registers '{captured.Name}' as scoped by default, so the singleton keeps one instance for the application's lifetime.";
         var properties = ImmutableDictionary<string, string?>.Empty
-            .Add(DiagnosticPropertyNames.Confidence, Confidence)
+            .Add(DiagnosticPropertyNames.Confidence, transitive ? TransitiveConfidence : Confidence)
             .Add(DiagnosticPropertyNames.Evidence, evidence)
             .Add(DiagnosticPropertyNames.LikelyImpact, Impact)
             .Add(DiagnosticPropertyNames.SuggestedRemediation, Remediation)
@@ -95,11 +96,12 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
         context.ReportDiagnostic(EfDiagnostic.Create(Rule, invocation.Syntax.GetLocation(), properties, implementation, captured.Name));
     }
 
-    private static bool TryFindCapture(IInvocationOperation invocation, INamedTypeSymbol dbContext, out string implementation, out ITypeSymbol captured, out string how)
+    private static bool TryFindCapture(IInvocationOperation invocation, INamedTypeSymbol dbContext, ImmutableHashSet<string> singletonServices, out string implementation, out ITypeSymbol captured, out string how, out bool transitive)
     {
         implementation = null!;
         captured = null!;
         how = null!;
+        transitive = false;
 
         var arguments = invocation.Arguments
             .Where(argument => !(invocation.TargetMethod.IsExtensionMethod && invocation.Instance is null && argument.Parameter?.Ordinal == 0))
@@ -133,7 +135,50 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
             return false;
         }
 
-        IParameterSymbol? parameter = null;
+        implementation = named.Name;
+        if (TryFindContextParameter(constructors, dbContext, out var parameter))
+        {
+            captured = parameter.Type;
+            how = $"its constructor takes '{captured.Name} {parameter.Name}'";
+            transitive = false;
+            return true;
+        }
+
+        // One dependency deep: every public constructor takes a service whose implementations in
+        // this compilation all take the context, as a hosted service taking a repository does.
+        IParameterSymbol? dependency = null;
+        INamedTypeSymbol? dependencyImplementation = null;
+        IParameterSymbol? dependencyContext = null;
+        foreach (var constructor in constructors)
+        {
+            var found = false;
+            foreach (var candidate in constructor.Parameters)
+            {
+                if (TryGetContextImplementation(candidate.Type, dbContext, singletonServices, out var candidateImplementation, out var candidateContext))
+                {
+                    dependency ??= candidate;
+                    dependencyImplementation ??= candidateImplementation;
+                    dependencyContext ??= candidateContext;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+        }
+
+        captured = dependencyContext!.Type;
+        how = $"its constructor takes '{dependency!.Type.Name} {dependency.Name}', whose implementation '{dependencyImplementation!.Name}' takes '{captured.Name} {dependencyContext.Name}'";
+        transitive = true;
+        return true;
+    }
+
+    private static bool TryFindContextParameter(IEnumerable<IMethodSymbol> constructors, INamedTypeSymbol dbContext, out IParameterSymbol parameter)
+    {
+        parameter = null!;
         foreach (var constructor in constructors)
         {
             var contextParameter = constructor.Parameters.FirstOrDefault(candidate => EfQueryOperationAnalysis.IsOrDerivesFrom(candidate.Type, dbContext));
@@ -145,10 +190,79 @@ public sealed class SingletonCapturesContextAnalyzer : DiagnosticAnalyzer
             parameter ??= contextParameter;
         }
 
-        implementation = named.Name;
-        captured = parameter!.Type;
-        how = $"its constructor takes '{captured.Name} {parameter.Name}'";
+        return parameter is not null;
+    }
+
+    // A class in source, or an interface whose implementations in source all are such a class,
+    // whose every public constructor takes the context, and which isn't registered as a singleton
+    // itself: that registration is reported on its own.
+    private static bool TryGetContextImplementation(
+        ITypeSymbol type,
+        INamedTypeSymbol dbContext,
+        ImmutableHashSet<string> singletonServices,
+        out INamedTypeSymbol implementation,
+        out IParameterSymbol context)
+    {
+        implementation = null!;
+        context = null!;
+        if (type is not INamedTypeSymbol named
+            || EfQueryOperationAnalysis.IsOrDerivesFrom(named, dbContext)
+            || singletonServices.Contains(named.Name)
+            || !named.Locations.Any(static location => location.IsInSource))
+        {
+            return false;
+        }
+
+        var candidates = named.TypeKind == TypeKind.Interface
+            ? FindImplementations(named)
+            : named.IsAbstract ? new List<INamedTypeSymbol>() : new List<INamedTypeSymbol> { named };
+        if (candidates.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (singletonServices.Contains(candidate.Name)
+                || !TryFindContextParameter(candidate.InstanceConstructors.Where(static constructor => constructor.DeclaredAccessibility == Accessibility.Public), dbContext, out var parameter))
+            {
+                return false;
+            }
+
+            implementation ??= candidate;
+            context ??= parameter;
+        }
+
         return true;
+    }
+
+    private static List<INamedTypeSymbol> FindImplementations(INamedTypeSymbol contract)
+    {
+        var found = new List<INamedTypeSymbol>();
+        var stack = new Stack<INamespaceOrTypeSymbol>();
+        stack.Push(contract.ContainingAssembly.GlobalNamespace);
+        while (stack.Count > 0)
+        {
+            foreach (var member in stack.Pop().GetMembers())
+            {
+                if (member is INamespaceSymbol nested)
+                {
+                    stack.Push(nested);
+                }
+                else if (member is INamedTypeSymbol type)
+                {
+                    stack.Push(type);
+                    if (type.TypeKind == TypeKind.Class
+                        && !type.IsAbstract
+                        && type.AllInterfaces.Any(candidate => SymbolEqualityComparer.Default.Equals(candidate.OriginalDefinition, contract.OriginalDefinition)))
+                    {
+                        found.Add(type);
+                    }
+                }
+            }
+        }
+
+        return found;
     }
 
     // `sp.GetRequiredService<TContext>()`, `sp.GetService<TContext>()`, or the `typeof` form, called
