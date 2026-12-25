@@ -85,7 +85,7 @@ dotnet tool uninstall --global EFDoctor
 
 ### Prerequisites
 
-- The .NET 10 runtime or later.
+- The .NET 10 runtime or later. EFDoctor is tested on .NET 10 and .NET 11, with EF Core 10 and EF Core 11.
 - A .NET SDK that can build the analyzed project. The SDK is resolved from the target's own directory, so a `global.json` in the target repository is honored no matter where you run `efdoctor`. If no installed SDK satisfies it, EFDoctor exits with code `2` and names the SDK version to install. In JSON mode, standard output then holds only the error envelope.
 - A target that has already been restored or built.
 - Only analyze repositories you trust, because loading a project runs its MSBuild logic (see [Trust boundary](#trust-boundary)).

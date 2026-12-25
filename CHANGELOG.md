@@ -2,7 +2,21 @@
 
 All notable changes to EFDoctor are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.9.0
+
+### Added
+
+- Support for .NET 11 and EF Core 11. Every rule is tested against EF Core 10 and EF Core 11, and the CLI is tested with the .NET 11 SDK and on the .NET 11 runtime.
+- On EF Core 11, which translates `MinBy` and `MaxBy`, the rules recognize both and their async forms. EFD010 suggests `MinByAsync` or `MaxByAsync`, EFD019 reports `ToList().MaxBy(…)` when the key can't be null, EFD020 counts them as executions, EFD028 checks their key selector, and EFD024, EFD026, EFD032, and EFD038 follow an entity they load. The EFD010 and EFD019 code fixes apply too.
+
+### Changed
+
+- EFD036 counts a filter on a complex-type property, such as `c.Address.PostalCode`, as indexed when an index starts with that property. EF Core 11 allows such an index.
+- Both NuGet packages have a new icon: "EF" underlined like code an analyzer has flagged.
+
+### Fixed
+
+- The CLI analyzes code that a source generator built for the .NET 11 compiler produces. Such a generator didn't run, so findings that depend on its code were missed. The CLI now bundles Roslyn 5.12, the .NET 11 SDK's version, which also covers C# 15.
 
 ## 0.8.0
 

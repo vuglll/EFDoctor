@@ -45,7 +45,7 @@ Add the package to every project at once, with central package management:
 </ItemGroup>
 ```
 
-It needs the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later, and works with any target framework. It adds nothing to your build output.
+It needs the .NET 8 SDK or later, or Visual Studio 2022 17.8 or later, and works with any target framework. The rules are tested with EF Core 10 and EF Core 11. It adds nothing to your build output.
 
 - **Severities follow confidence.** High-confidence findings are warnings. Medium-confidence and advisory findings are suggestions, so they show in the IDE without failing a build. Change any of them in `.editorconfig`, such as `dotnet_diagnostic.EFD005.severity = warning`.
 - **Test projects are skipped.**

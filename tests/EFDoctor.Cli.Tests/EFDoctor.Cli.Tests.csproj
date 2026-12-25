@@ -20,4 +20,15 @@
              Targets="Restore"
              Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
   </Target>
+
+  <!-- The net11.0 fixtures need the .NET 11 SDK, so they stay out of the solution too. The CLI loads
+       projects in their default configuration, so the generator is built in Debug. -->
+  <Target Name="PrepareNet11Fixtures" BeforeTargets="Build" Condition="'$(EFDoctorTestNet11)' == 'true'">
+    <MSBuild Projects="../Fixtures/Workspace.Net11/Workspace.Net11.csproj"
+             Targets="Restore"
+             Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../Fixtures/Workspace.Net11.Generator/Workspace.Net11.Generator.csproj"
+             Targets="Build"
+             Properties="Configuration=Debug" />
+  </Target>
 </Project>
