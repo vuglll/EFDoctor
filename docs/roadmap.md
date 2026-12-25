@@ -71,7 +71,7 @@ These improve existing rules rather than adding new ones:
   - Mapster's `ProjectToType` as a projection, EFD017 for an `Include` dropped by `ProjectTo`, and EFD033 one dependency deep, as eShop's `GracePeriodManagerService` needs.
 - **.NET 11 and EF Core 11 for 0.9.0.** The suite runs against EF Core 10 and 11 in CI, the CLI is tested with the .NET 11 SDK, the rules recognize EF Core 11's `MinBy` and `MaxBy`, and the validation corpus includes projects on EF Core 11.
 - **EFD001 retry loops bounded by the `catch`.** `for (var attempt = 1; ; attempt++)` with `catch (…) when (attempt < Max)` is a retry loop too, but EFD001 reports the save in it. Jellyfin's `DisplayPreferencesManager` has one, and it's the corpus's only false positive.
-- **Package icon and social preview.** Both NuGet packages share one `icon.png`, `src/EFDoctor.Cli/Package/icon.png`. Design a clearer icon that reads at NuGet's small sizes, and consider a separate mark for `EFDoctor.Analyzers`. Upload a GitHub social preview image (1280×640) with the name, the tagline, and a diagnostic, so links to the repository show more than the default card.
+- **Package icon and social preview for 0.9.0.** Both NuGet packages use the new icon, "EF" underlined like flagged code. `artwork/build.py` renders it and the 1280×640 GitHub social preview, `artwork/social-preview.png`.
 
 ## Path to 1.0
 
