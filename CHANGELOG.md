@@ -2,7 +2,7 @@
 
 All notable changes to EFDoctor are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.9.0
 
 ### Added
 
