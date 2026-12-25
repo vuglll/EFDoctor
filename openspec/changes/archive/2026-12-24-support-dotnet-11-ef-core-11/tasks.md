@@ -16,7 +16,7 @@
 
 ## 3. CI and release
 
-- [ ] 3.1 Add the `build-and-test-net11` job to `ci.yml`; verify on the pull request that it runs both test targets with no skipped .NET 11 test, and that `build-and-test` keeps its name and takes about as long as before.
+- [x] 3.1 Add the `build-and-test-net11` job to `ci.yml`; verify on the pull request that it runs both test targets with no skipped .NET 11 test, and that `build-and-test` keeps its name and takes about as long as before.
 - [x] 3.2 Add the .NET 11 test job to `release.yml`, and make `publish` depend on it; verify the workflow parses and `publish` still uses the .NET 10 SDK.
 
 ## 4. `MinBy` and `MaxBy`

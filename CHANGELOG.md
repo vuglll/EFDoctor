@@ -12,6 +12,7 @@ All notable changes to EFDoctor are documented here. Versions follow [Semantic V
 ### Changed
 
 - EFD036 counts a filter on a complex-type property, such as `c.Address.PostalCode`, as indexed when an index starts with that property. EF Core 11 allows such an index.
+- Both NuGet packages have a new icon: "EF" underlined like code an analyzer has flagged.
 
 ### Fixed
 
